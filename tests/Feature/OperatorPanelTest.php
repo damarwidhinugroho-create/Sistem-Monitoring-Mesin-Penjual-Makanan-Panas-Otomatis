@@ -55,6 +55,30 @@ class OperatorPanelTest extends TestCase
         $this->get('/reports')->assertRedirect('/login');
     }
 
+    public function test_operator_pages_use_skeleton_navigation_custom_date_picker_and_light_theme(): void
+    {
+        $this->fakeInventoryApi();
+        $this->post('/login', [
+            'username' => 'Budi',
+            'password' => 'budi123',
+        ]);
+
+        $this->get('/dashboard')
+            ->assertOk()
+            ->assertSee('data-page-loading', false)
+            ->assertSee('skeleton skeleton--card', false)
+            ->assertDontSee('data-initial-page-loader', false)
+            ->assertDontSee('data-theme-choice', false);
+
+        $this->get('/reports')
+            ->assertOk()
+            ->assertSee('role="grid"', false)
+            ->assertSee('data-calendar-days', false)
+            ->assertSee('data-range-preset="today"', false)
+            ->assertSee('data-range-preset="7"', false)
+            ->assertDontSee('data-theme-choice', false);
+    }
+
     public function test_dashboard_and_inventory_keep_the_shared_shell_while_reports_render_export_controls(): void
     {
         $this->fakeInventoryApi();

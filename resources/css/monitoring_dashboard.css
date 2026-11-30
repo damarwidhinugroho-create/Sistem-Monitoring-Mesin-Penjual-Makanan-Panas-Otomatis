@@ -1,6 +1,7 @@
 /* Judul dashboard dan ringkasan utama kondisi mesin/stok. */
 .dashboard__content {
     display: grid;
+    min-width: 0;
     gap: var(--space-grid);
 }
 
@@ -62,6 +63,9 @@
 
 .dashboard__overview {
     --dashboard-glow: rgb(47 150 81 / 24%);
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
     border: var(--border-card-width) solid var(--safe);
     border-radius: var(--radius-card);
     padding: 18px;
@@ -89,11 +93,13 @@
 }
 
 .dashboard__overview .stat-grid {
+    min-width: 0;
     gap: 18px;
 }
 
 .dashboard__overview .stat-card {
     min-height: 144px;
+    min-width: 0;
     border-color: rgb(255 255 255 / 70%);
     padding: 22px 24px;
     background: rgb(255 255 255 / 38%);
@@ -113,17 +119,14 @@
     color: var(--text-primary);
 }
 
-:root[data-theme="dark"] .dashboard__overview {
-    box-shadow: 0 4px 14px rgb(0 0 0 / 24%);
+.dashboard__summary-card .stat-card__detail {
+    display: grid;
+    min-width: 0;
+    gap: var(--space-xs);
+    text-wrap: pretty;
 }
 
-:root[data-theme="dark"] .dashboard__overview .stat-card {
-    border-color: rgb(148 163 184 / 25%);
-    background: rgb(31 41 55 / 78%);
-    box-shadow: 0 4px 16px rgb(0 0 0 / 24%);
-}
-
-:root[data-theme="dark"] .dashboard__overview .stat-card__icon .icon {
+.dashboard__summary-card .stat-card__detail-meta {
     color: var(--text-secondary);
 }
 
@@ -274,23 +277,39 @@
 
 @media (max-width: 520px) {
     .dashboard__overview {
-        padding: 14px;
+        padding: 12px;
     }
 
     .dashboard__overview .stat-grid {
-        grid-template-columns: minmax(0, 1fr);
-        gap: 10px;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px;
     }
 
     .dashboard__overview .stat-card {
         min-height: 120px;
-        padding: 16px;
+        padding: 12px;
     }
 
+    .dashboard__overview .stat-card__value {
+        max-width: 100%;
+        font-size: clamp(18px, 5vw, 25px);
+        overflow-wrap: anywhere;
+    }
+
+    .dashboard__overview .stat-card__detail {
+        font-size: clamp(11px, 3vw, 12px);
+    }
+}
+
+@media (max-width: 374px) {
+    .dashboard__overview .stat-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
 }
 
 .dashboard__split-grid {
     display: grid;
+    min-width: 0;
     grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
     gap: var(--space-grid);
 }
@@ -301,6 +320,7 @@
 
 .dashboard__panel {
     min-width: 0;
+    max-width: 100%;
     padding: var(--space-card);
 }
 
@@ -314,13 +334,34 @@
     flex-direction: column;
 }
 
-.dashboard__filter select {
+.dashboard__filter .custom-select__trigger {
+    min-width: 130px;
     min-height: 36px;
     border: var(--border-width) solid var(--border-light);
     border-radius: var(--radius-sm);
     padding: var(--space-sm) var(--space-md);
     background: var(--card);
     font-size: var(--type-label);
+}
+
+@media (max-width: 640px) {
+    .dashboard__panel--sales .panel__header {
+        align-items: stretch;
+        flex-direction: column;
+        gap: var(--space-sm);
+    }
+
+    .dashboard__panel--sales .panel__actions,
+    .dashboard__panel--sales .dashboard__filter,
+    .dashboard__panel--sales .custom-select {
+        width: 100%;
+        min-width: 0;
+    }
+
+    .dashboard__panel--sales .dashboard__filter .custom-select__trigger {
+        width: 100%;
+        justify-content: space-between;
+    }
 }
 
 .dashboard__sales-summary {
@@ -345,14 +386,20 @@
 }
 
 .dashboard__sales-chart {
+    width: 100%;
     height: 240px;
     min-height: 220px;
+    min-width: 0;
+    max-width: 100%;
 }
 
 .dashboard__temperature-chart {
+    width: 100%;
     height: auto;
     flex: 1 1 auto;
     min-height: 220px;
+    min-width: 0;
+    max-width: 100%;
 }
 
 .dashboard__empty-state {

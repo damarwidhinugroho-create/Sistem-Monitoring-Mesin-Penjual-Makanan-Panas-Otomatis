@@ -4,6 +4,14 @@ import { animate } from 'motion';
 const prefetchedUrls = new Set();
 const loadingScreen = document.querySelector('[data-page-loading]');
 const pageContent = document.querySelector('.operator-content');
+const motionStyles = getComputedStyle(document.documentElement);
+const toSeconds = (token, fallback) => (Number.parseFloat(motionStyles.getPropertyValue(token)) || fallback) / 1000;
+const pageDuration = toSeconds('--motion-page-duration', 250);
+const enterDuration = toSeconds('--motion-enter-duration', 500);
+const dropdownDuration = toSeconds('--motion-dropdown-duration', 200);
+const motionRise = Number.parseFloat(motionStyles.getPropertyValue('--motion-rise')) || 4;
+const loadingDelay = Number.parseFloat(motionStyles.getPropertyValue('--motion-loading-delay')) || 150;
+const minimumLoadingDuration = Number.parseFloat(motionStyles.getPropertyValue('--motion-loading-min-duration')) || 180;
 
 function getMotionTargets() {
     const children = Array.from(pageContent.children).filter((child) => child !== loadingScreen);
@@ -103,26 +111,39 @@ document.addEventListener('click', (event) => {
     }
 
     event.preventDefault();
-    loadingScreen.hidden = false;
-    loadingScreen.setAttribute('aria-hidden', 'false');
     pageContent.setAttribute('aria-busy', 'true');
     window.dispatchEvent(new Event('operator:page-transition-start'));
     document.documentElement.classList.add('page-scroll-locked');
     window.scrollTo(0, 0);
-    try {
-        const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let skeletonShownAt = 0;
+    const showSkeletonTimer = window.setTimeout(() => {
+        skeletonShownAt = performance.now();
+        loadingScreen.hidden = false;
+        loadingScreen.setAttribute('aria-hidden', 'false');
         animate(loadingScreen, { opacity: [0, 1] }, {
-            duration: reduced ? 0.12 : 0.22,
+            duration: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? toSeconds('--motion-reduced-duration', 120) : dropdownDuration,
             ease: 'easeOut',
         });
+    }, loadingDelay);
+    try {
+        const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
         gsap.to(getMotionTargets(), {
             opacity: 0,
-            y: reduced ? 0 : -8,
-            duration: reduced ? 0.12 : 0.22,
+            y: reduced ? 0 : -motionRise * 2,
+            duration: reduced ? toSeconds('--motion-reduced-duration', 120) : pageDuration,
             ease: 'power1.in',
-            onComplete: () => window.location.assign(destination.href),
+            onComplete: () => {
+                if (!skeletonShownAt) {
+                    window.clearTimeout(showSkeletonTimer);
+                    window.location.assign(destination.href);
+                    return;
+                }
+                const visibleDuration = performance.now() - skeletonShownAt;
+                window.setTimeout(() => window.location.assign(destination.href), Math.max(0, minimumLoadingDuration - visibleDuration));
+            },
         });
     } catch (error) {
+        window.clearTimeout(showSkeletonTimer);
         console.error('Page transition failed; navigating without animation.', error);
         window.location.assign(destination.href);
     }
@@ -142,9 +163,9 @@ window.addEventListener('pageshow', () => {
     getMotionTargets().forEach((target) => {
         animate(target, {
             opacity: [0, 1],
-            y: reduced ? [0, 0] : [10, 0],
+            y: reduced ? [0, 0] : [motionRise * 2.5, 0],
         }, {
-            duration: reduced ? 0.12 : 0.34,
+            duration: reduced ? toSeconds('--motion-reduced-duration', 120) : enterDuration,
             ease: 'easeOut',
         });
     });

@@ -562,12 +562,6 @@
     80% { transform: translateX(3px); }
 }
 
-:root[data-theme="dark"] .guest-layout {
-    --login-ink: var(--text-primary);
-    --login-paper: var(--card);
-    --login-canvas: var(--canvas);
-}
-
 @media (max-width: 760px) {
     .login-products__image {
         filter: none;

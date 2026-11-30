@@ -3,6 +3,11 @@
         <div class="sidebar__brand">
             <span class="sidebar__logo" aria-hidden="true">S</span>
             <span class="sidebar__brand-copy"><strong>Saji</strong></span>
+            <button class="sidebar__drawer-close" type="button" data-sidebar-close aria-label="Tutup navigasi">
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                    <path d="m6 6 12 12M18 6 6 18" />
+                </svg>
+            </button>
         </div>
         <section class="sidebar__account" aria-label="Akun operator">
             <img class="sidebar__avatar" src="{{ asset('images/sidebar/operator-avatar.svg') }}" alt="">
@@ -12,13 +17,6 @@
                 <button class="sidebar__logout" type="submit" aria-label="Logout"><x-ikon name="logout" /></button>
             </form>
         </section>
-        <div class="sidebar__theme" role="radiogroup" aria-label="Tampilan">
-            <div class="sidebar__theme-options">
-                <button type="button" role="radio" aria-checked="true" data-theme-choice="light">Terang</button>
-                <button type="button" role="radio" aria-checked="false" data-theme-choice="dark">Gelap</button>
-                <span class="sidebar__theme-indicator" aria-hidden="true"></span>
-            </div>
-        </div>
         <nav class="sidebar__navigation" aria-label="Workspace">
             <a class="sidebar__item {{ request()->routeIs('dashboard') ? 'sidebar__item--active' : '' }}" href="{{ route('dashboard') }}" @if(request()->routeIs('dashboard')) aria-current="page" @endif>
                 <x-ikon name="dashboard" :size="20" /><span>Dashboard</span>

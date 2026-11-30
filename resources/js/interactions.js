@@ -1,4 +1,7 @@
 const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+const motionStyles = getComputedStyle(document.documentElement);
+const loadingDelay = Number.parseFloat(motionStyles.getPropertyValue('--motion-loading-delay')) || 150;
+const minimumLoadingDuration = Number.parseFloat(motionStyles.getPropertyValue('--motion-loading-min-duration')) || 180;
 
 export function setButtonLoading(button, loadingText) {
     if (!button || button.dataset.loading === 'true') {
@@ -6,10 +9,17 @@ export function setButtonLoading(button, loadingText) {
     }
 
     button.dataset.loading = 'true';
-    button.dataset.originalText = button.textContent;
+    button.dataset.originalHtml = button.innerHTML;
     button.disabled = true;
     button.setAttribute('aria-busy', 'true');
-    button.innerHTML = '<span class="button-spinner" aria-hidden="true"></span><span>' + loadingText + '</span>';
+    button.dataset.loadingText = loadingText;
+    button.dataset.loadingTimer = String(window.setTimeout(() => {
+        if (button.dataset.loading !== 'true') return;
+        delete button.dataset.loadingTimer;
+        button.dataset.loadingShownAt = String(performance.now());
+        button.classList.add('is-loading');
+        button.innerHTML = `<span class="visually-hidden">${button.dataset.loadingText}</span><span class="skeleton skeleton--button" aria-hidden="true"></span>`;
+    }, loadingDelay));
     return true;
 }
 
@@ -18,10 +28,40 @@ export function clearButtonLoading(button, restoredText) {
         return;
     }
 
-    delete button.dataset.loading;
-    button.disabled = false;
-    button.removeAttribute('aria-busy');
-    button.textContent = restoredText ?? button.dataset.originalText ?? button.textContent;
+    const showTimer = Number(button.dataset.loadingTimer);
+    if (showTimer) {
+        window.clearTimeout(showTimer);
+        delete button.dataset.loadingTimer;
+    }
+
+    const finish = (text = restoredText) => {
+        delete button.dataset.loading;
+        button.disabled = false;
+        button.removeAttribute('aria-busy');
+        button.classList.remove('is-loading');
+        button.innerHTML = text ?? button.dataset.originalHtml ?? button.innerHTML;
+        delete button.dataset.originalHtml;
+        delete button.dataset.loadingText;
+        delete button.dataset.loadingShownAt;
+        delete button.dataset.loadingRestoreTimer;
+        delete button.dataset.restoreHtml;
+    };
+
+    if (button.dataset.loadingShownAt && !button.dataset.loadingRestoreTimer) {
+        const shownFor = performance.now() - Number(button.dataset.loadingShownAt);
+        const remaining = minimumLoadingDuration - shownFor;
+        if (remaining > 0) {
+            button.dataset.restoreHtml = restoredText ?? '';
+            button.dataset.loadingRestoreTimer = String(window.setTimeout(() => {
+                finish(button.dataset.restoreHtml || undefined);
+            }, remaining));
+            return;
+        }
+    } else if (button.dataset.loadingRestoreTimer) {
+        return;
+    }
+
+    finish(restoredText);
 }
 
 export function showToast(message, tone = 'success', actionLabel = null, action = null) {
@@ -270,18 +310,11 @@ logoutForm?.addEventListener('submit', async (event) => {
     event.preventDefault();
     const button = logoutForm.querySelector('button');
     if (button?.dataset.loading === 'true') return;
-    if (button) button.dataset.loading = 'true';
-    button?.setAttribute('aria-busy', 'true');
-    button?.setAttribute('disabled', 'true');
-    if (button) button.innerHTML = '<span class="button-spinner" aria-hidden="true"></span>';
-    const overlay = document.createElement('div');
-    overlay.className = 'logout-overlay';
-    overlay.setAttribute('role', 'status');
-    overlay.setAttribute('aria-live', 'polite');
-    overlay.setAttribute('aria-busy', 'true');
-    overlay.innerHTML = '<span class="logout-overlay__mark" aria-hidden="true">S</span><strong>Sedang keluar...</strong>';
-    document.body.append(overlay);
-    const started = performance.now();
+    const originalLabel = button?.getAttribute('aria-label');
+    if (button) {
+        setButtonLoading(button, 'Sedang keluar');
+        button.setAttribute('aria-label', 'Sedang keluar');
+    }
     try {
         const csrf = document.querySelector('meta[name="csrf-token"]')?.content;
         const response = await fetch(logoutForm.action, {
@@ -293,17 +326,10 @@ logoutForm?.addEventListener('submit', async (event) => {
             },
         });
         if (!response.ok) throw new Error('Logout gagal');
-        const elapsed = performance.now() - started;
-        await new Promise((resolve) => window.setTimeout(resolve, Math.max(0, 800 - elapsed)));
-        overlay.classList.add('logout-overlay--leaving');
-        await new Promise((resolve) => window.setTimeout(resolve, reduceMotion.matches ? 20 : 220));
         window.location.assign('/login');
     } catch (error) {
-        overlay.remove();
-        if (button) delete button.dataset.loading;
-        button?.removeAttribute('disabled');
-        button?.removeAttribute('aria-busy');
-        if (button) button.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 17l5-5-5-5m5 5H3" /><path d="M12 3h7a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-7" /></svg>';
+        clearButtonLoading(button);
+        if (originalLabel) button?.setAttribute('aria-label', originalLabel);
         showToast('Gagal keluar. Coba lagi.', 'error', 'Coba lagi', () => logoutForm.requestSubmit());
     }
 });
@@ -335,43 +361,76 @@ window.addEventListener('pageshow', () => {
     document.querySelector('.page-title')?.setAttribute('tabindex', '-1');
 });
 
-const initialLoader = document.querySelector('[data-initial-page-loader]');
-
-if (initialLoader) {
-    const hideInitialLoader = () => {
-        window.setTimeout(() => {
-            initialLoader.classList.add('initial-page-loader--leaving');
-            window.setTimeout(() => initialLoader.remove(), reduceMotion.matches ? 20 : 280);
-        }, 180);
-    };
-
-    if (document.readyState === 'complete') {
-        hideInitialLoader();
-    } else {
-        window.addEventListener('load', hideInitialLoader, { once: true });
-    }
-}
-
 const sidebar = document.querySelector('#operator-sidebar');
 const sidebarOpen = document.querySelector('[data-sidebar-open]');
-const sidebarClose = document.querySelector('[data-sidebar-close]');
+const sidebarCloseButtons = document.querySelectorAll('[data-sidebar-close]');
+const isSidebarDrawer = () => window.matchMedia('(max-width: 1023px)').matches;
+const sidebarFocusables = () => [...sidebar.querySelectorAll('a[href], button:not(:disabled), [tabindex]:not([tabindex="-1"])')]
+    .filter((element) => !element.hasAttribute('hidden'));
 
-const setSidebar = (open) => {
+const syncSidebarInert = (open = false) => {
+    const isDrawer = isSidebarDrawer();
+    sidebar.inert = isDrawer && !open;
+    if (isDrawer) {
+        sidebar.setAttribute('aria-hidden', String(!open));
+    } else {
+        sidebar.removeAttribute('aria-hidden');
+    }
+};
+
+const setSidebar = (open, restoreFocus = true) => {
     if (!sidebar) return;
+    const wasOpen = document.body.classList.contains('sidebar-open');
+    if (!open && !wasOpen) {
+        syncSidebarInert();
+        sidebarOpen?.setAttribute('aria-expanded', 'false');
+        return;
+    }
+
     document.body.classList.toggle('sidebar-open', open);
     sidebarOpen?.setAttribute('aria-expanded', String(open));
+    syncSidebarInert(open);
     if (open) {
-        sidebar.querySelector('a[href]')?.focus();
-    } else if (document.activeElement instanceof HTMLElement && sidebar.contains(document.activeElement)) {
+        sidebarFocusables()[0]?.focus();
+    } else if (restoreFocus && isSidebarDrawer()) {
         sidebarOpen?.focus();
     }
 };
 
-sidebarOpen?.addEventListener('click', () => setSidebar(true));
-sidebarClose?.addEventListener('click', () => setSidebar(false));
-document.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape') setSidebar(false);
-});
-document.querySelectorAll('.sidebar__item').forEach((link) => {
-    link.addEventListener('click', () => setSidebar(false));
-});
+if (sidebar) {
+    setSidebar(false, false);
+    sidebarOpen?.addEventListener('click', () => setSidebar(true));
+    sidebarCloseButtons.forEach((button) => button.addEventListener('click', () => setSidebar(false)));
+    document.addEventListener('keydown', (event) => {
+        if (!document.body.classList.contains('sidebar-open')) return;
+        if (event.key === 'Escape') {
+            event.preventDefault();
+            setSidebar(false);
+            return;
+        }
+        if (event.key !== 'Tab') return;
+
+        const focusables = sidebarFocusables();
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (!first || !last) return;
+        if (event.shiftKey && (document.activeElement === first || !sidebar.contains(document.activeElement))) {
+            event.preventDefault();
+            last.focus();
+        } else if (!event.shiftKey && (document.activeElement === last || !sidebar.contains(document.activeElement))) {
+            event.preventDefault();
+            first.focus();
+        }
+    });
+    document.querySelectorAll('.sidebar__item').forEach((link) => {
+        link.addEventListener('click', () => setSidebar(false));
+    });
+    window.addEventListener('operator:page-transition-start', () => setSidebar(false, false));
+    window.addEventListener('resize', () => {
+        if (!isSidebarDrawer()) {
+            setSidebar(false, false);
+        } else {
+            syncSidebarInert(document.body.classList.contains('sidebar-open'));
+        }
+    });
+}
