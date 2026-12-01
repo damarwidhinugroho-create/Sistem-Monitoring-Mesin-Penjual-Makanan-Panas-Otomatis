@@ -1,3 +1,4 @@
+import { animate } from 'motion';
 import { clearButtonLoading, positionPopover, setButtonLoading, showToast } from './interactions';
 
 const reportPage = document.querySelector('[data-report-page]');
@@ -32,7 +33,20 @@ if (reportPage && periodNav && dateRangePicker && exportButton && dialog && conf
     const endYear = dateRangePicker.querySelector('[data-range-end-year]');
     const rangeError = dateRangePicker.querySelector('[data-range-error]');
     const dateControls = [startDay, startMonth, startYear, endDay, endMonth, endYear];
+    const calendarDays = dateRangePicker.querySelector('[data-calendar-days]');
+    const calendarMonth = dateRangePicker.querySelector('[data-calendar-month]');
+    const calendarSelection = dateRangePicker.querySelector('[data-calendar-selection]');
+    const calendarMonths = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+    let calendarCursor = new Date(Date.UTC(Number(startYear.value), Number(startMonth.value) - 1, 1));
+    let selectingEnd = false;
+    let activePreset = 'custom';
     let activePeriod = 'day';
+    const motionStyles = getComputedStyle(document.documentElement);
+    const motionSeconds = (token, fallback) => (Number.parseFloat(motionStyles.getPropertyValue(token)) || fallback) / 1000;
+    const dropdownDuration = motionSeconds('--motion-dropdown-duration', 200);
+    const exitDuration = motionSeconds('--motion-exit-duration', 160);
+    const reducedDuration = motionSeconds('--motion-reduced-duration', 120);
+    const popoverScale = Number.parseFloat(motionStyles.getPropertyValue('--motion-popover-scale')) || 0.95;
 
     const reportRecords = {
         sales: [],
@@ -342,7 +356,107 @@ if (reportPage && periodNav && dateRangePicker && exportButton && dialog && conf
         dateRangePicker.dataset.startDate = range.startKey;
         dateRangePicker.dataset.endDate = range.endKey;
         setRangeError(range);
+        renderCalendar();
         if (range.valid && activePeriod === 'custom') updateReport();
+    };
+
+    const setCustomRange = (startKey, endKey) => {
+        const [startY, startM, startD] = startKey.split('-').map(Number);
+        const [endY, endM, endD] = endKey.split('-').map(Number);
+        startDay.value = String(startD);
+        startMonth.value = String(startM);
+        startYear.value = String(startY);
+        endDay.value = String(endD);
+        endMonth.value = String(endM);
+        endYear.value = String(endY);
+        updateCustomRange();
+    };
+
+    function renderCalendar() {
+        if (!calendarDays || !calendarMonth || !calendarSelection) return;
+        const startKey = getDateKey(startDay, startMonth, startYear);
+        const endKey = getDateKey(endDay, endMonth, endYear);
+        const todayKey = getTodayKey();
+        const year = calendarCursor.getUTCFullYear();
+        const month = calendarCursor.getUTCMonth();
+        const firstWeekday = (new Date(Date.UTC(year, month, 1)).getUTCDay() + 6) % 7;
+        const daysInMonth = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+        const fragment = document.createDocumentFragment();
+        calendarMonth.textContent = `${calendarMonths[month]} ${year}`;
+
+        for (let rowIndex = 0; rowIndex < 6; rowIndex += 1) {
+            const row = document.createElement('div');
+            row.className = 'date-range-picker__day-row';
+            row.setAttribute('role', 'row');
+            for (let columnIndex = 0; columnIndex < 7; columnIndex += 1) {
+                const cell = rowIndex * 7 + columnIndex;
+                const day = cell - firstWeekday + 1;
+                const date = new Date(Date.UTC(year, month, day));
+                const key = date.toISOString().slice(0, 10);
+                const inMonth = day > 0 && day <= daysInMonth;
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.className = 'date-range-picker__day';
+                button.setAttribute('role', 'gridcell');
+                button.dataset.calendarDate = key;
+                button.textContent = String(date.getUTCDate());
+                button.setAttribute('aria-label', new Intl.DateTimeFormat('id-ID', {
+                    dateStyle: 'full',
+                    timeZone: 'UTC',
+                }).format(date));
+                const overRangeLimit = selectingEnd
+                    && key >= startKey
+                    && (dateKeyToUtcDay(key) - dateKeyToUtcDay(startKey)) / 86400000 + 1 > maxCustomRangeDays;
+                button.disabled = !inMonth || key > todayKey || overRangeLimit;
+                button.classList.toggle('is-today', key === todayKey);
+                button.classList.toggle('is-selected', key === startKey || key === endKey);
+                button.classList.toggle('is-in-range', key > startKey && key < endKey);
+                button.setAttribute('aria-selected', String(key === startKey || key === endKey));
+                if (key === todayKey) button.setAttribute('aria-current', 'date');
+                row.append(button);
+            }
+            fragment.append(row);
+        }
+
+        calendarDays.replaceChildren(fragment);
+        calendarSelection.textContent = `Dari ${formatDateKey(startKey)} sampai ${formatDateKey(endKey)}`;
+        const todayParts = todayKey.split('-').map(Number);
+        const earliestMonth = new Date(Date.UTC(todayParts[0] - 2, todayParts[1] - 1, 1));
+        const latestMonth = new Date(Date.UTC(todayParts[0], todayParts[1] - 1, 1));
+        rangePanel.querySelector('[data-calendar-prev]').disabled = calendarCursor <= earliestMonth;
+        rangePanel.querySelector('[data-calendar-next]').disabled = calendarCursor >= latestMonth;
+        rangePanel.querySelectorAll('[data-range-preset]').forEach((button) => {
+            button.setAttribute('aria-pressed', String(button.dataset.rangePreset === activePreset));
+        });
+    }
+
+    const changeCalendarMonth = (amount) => {
+        const today = getTodayKey().split('-').map(Number);
+        const current = new Date(Date.UTC(calendarCursor.getUTCFullYear(), calendarCursor.getUTCMonth() + amount, 1));
+        const earliest = new Date(Date.UTC(today[0] - 2, today[1] - 1, 1));
+        const latest = new Date(Date.UTC(today[0], today[1] - 1, 1));
+        if (current < earliest || current > latest) return;
+        calendarCursor = current;
+        renderCalendar();
+    };
+
+    const setCalendarPreset = (preset) => {
+        activePreset = preset;
+        if (preset === 'custom') {
+            selectingEnd = false;
+            renderCalendar();
+            return;
+        }
+        const todayKey = getTodayKey();
+        const todayUtc = dateKeyToUtcDay(todayKey);
+        const days = Number(preset);
+        const startKey = Number.isFinite(days) && days > 0
+            ? new Date(todayUtc - (days - 1) * 86400000).toISOString().slice(0, 10)
+            : todayKey;
+        calendarCursor = new Date(Date.UTC(Number(startKey.slice(0, 4)), Number(startKey.slice(5, 7)) - 1, 1));
+        selectingEnd = false;
+        setCustomRange(startKey, todayKey);
+        rangePanel.querySelector(`[data-range-preset="${preset}"]`)?.focus();
     };
 
     const setActivePeriod = (period) => {
@@ -362,20 +476,53 @@ if (reportPage && periodNav && dateRangePicker && exportButton && dialog && conf
         }
     };
 
+    const openRangePanel = () => {
+        rangePanel.getAnimations().forEach((animation) => animation.cancel());
+        delete rangePanel.dataset.closing;
+        rangePanel.hidden = false;
+        rangePanel.style.transformOrigin = 'top right';
+        rangeTrigger.setAttribute('aria-expanded', 'true');
+        calendarCursor = new Date(Date.UTC(Number(startYear.value), Number(startMonth.value) - 1, 1));
+        renderCalendar();
+        positionPopover(rangeTrigger, rangePanel);
+        const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        animate(rangePanel, { opacity: [0, 1], scale: reduced ? [1, 1] : [popoverScale, 1] }, {
+            duration: reduced ? reducedDuration : dropdownDuration,
+            ease: 'easeOut',
+        });
+        calendarDays.querySelector(`[data-calendar-date="${getDateKey(startDay, startMonth, startYear)}"]`)?.focus();
+    };
+
+    const closeRangePanel = (restoreFocus = false) => {
+        if (rangePanel.hidden || rangePanel.dataset.closing === 'true') return;
+        rangePanel.getAnimations().forEach((animation) => animation.cancel());
+        rangeTrigger.setAttribute('aria-expanded', 'false');
+        rangePanel.dataset.closing = 'true';
+        const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        const animation = rangePanel.animate(
+            [{ opacity: 1, transform: 'scale(1)' }, { opacity: 0, transform: reduced ? 'scale(1)' : `scale(${popoverScale})` }],
+            { duration: (reduced ? reducedDuration : exitDuration) * 1000, easing: 'ease-in' },
+        );
+        animation.onfinish = () => {
+            rangePanel.hidden = true;
+            delete rangePanel.dataset.closing;
+            rangePanel.style.opacity = '';
+            rangePanel.style.transform = '';
+            if (restoreFocus) rangeTrigger.focus();
+        };
+    };
+
     periodNav.addEventListener('click', (event) => {
         const button = event.target.closest('[data-period]');
         if (!button) return;
-        rangePanel.hidden = true;
-        rangeTrigger.setAttribute('aria-expanded', 'false');
+        closeRangePanel();
         setActivePeriod(button.dataset.period);
     });
 
     rangeTrigger.addEventListener('click', () => {
         setActivePeriod('custom');
-        const opening = rangePanel.hidden;
-        rangePanel.hidden = !opening;
-        rangeTrigger.setAttribute('aria-expanded', String(opening));
-        if (opening) positionPopover(rangeTrigger, rangePanel);
+        if (rangePanel.hidden || rangePanel.dataset.closing === 'true') openRangePanel();
+        else closeRangePanel();
     });
 
     const reflowRange = () => {
@@ -384,30 +531,76 @@ if (reportPage && periodNav && dateRangePicker && exportButton && dialog && conf
     window.addEventListener('resize', reflowRange);
     window.addEventListener('scroll', reflowRange, true);
 
+    rangePanel.querySelector('[data-calendar-prev]')?.addEventListener('click', () => changeCalendarMonth(-1));
+    rangePanel.querySelector('[data-calendar-next]')?.addEventListener('click', () => changeCalendarMonth(1));
+    rangePanel.querySelectorAll('[data-range-preset]').forEach((button) => {
+        button.addEventListener('click', () => setCalendarPreset(button.dataset.rangePreset));
+    });
+    calendarDays?.addEventListener('click', (event) => {
+        const button = event.target.closest('[data-calendar-date]');
+        if (!button || button.disabled) return;
+        const selectedKey = button.dataset.calendarDate;
+        activePreset = 'custom';
+        calendarCursor = new Date(Date.UTC(Number(selectedKey.slice(0, 4)), Number(selectedKey.slice(5, 7)) - 1, 1));
+        if (!selectingEnd) {
+            selectingEnd = true;
+            setCustomRange(selectedKey, selectedKey);
+            calendarDays.querySelector(`[data-calendar-date="${selectedKey}"]`)?.focus();
+        } else {
+            const startKey = getDateKey(startDay, startMonth, startYear);
+            if (selectedKey < startKey) {
+                selectingEnd = true;
+                setCustomRange(selectedKey, selectedKey);
+                calendarDays.querySelector(`[data-calendar-date="${selectedKey}"]`)?.focus();
+            } else {
+                setCustomRange(startKey, selectedKey);
+                selectingEnd = false;
+            }
+        }
+        if (!selectingEnd) {
+            closeRangePanel(true);
+        }
+    });
+    calendarDays?.addEventListener('keydown', (event) => {
+        const offsets = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 };
+        const offset = offsets[event.key];
+        if (!offset) return;
+        const current = event.target.closest('[data-calendar-date]');
+        if (!current) return;
+        event.preventDefault();
+        const date = new Date(`${current.dataset.calendarDate}T00:00:00Z`);
+        date.setUTCDate(date.getUTCDate() + offset);
+        const nextKey = date.toISOString().slice(0, 10);
+        if (nextKey > getTodayKey()) return;
+        if (date.getUTCMonth() !== calendarCursor.getUTCMonth()) {
+            calendarCursor = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), 1));
+            renderCalendar();
+        }
+        calendarDays.querySelector(`[data-calendar-date="${nextKey}"]`)?.focus();
+    });
     dateControls.forEach((control) => control.addEventListener('change', updateCustomRange));
     dateRangePicker.querySelector('[data-clear-period]')?.addEventListener('click', () => {
         const [year, month, day] = getTodayKey().split('-').map(Number);
         [startDay, endDay].forEach((control) => { control.value = String(day); });
         [startMonth, endMonth].forEach((control) => { control.value = String(month); });
         [startYear, endYear].forEach((control) => { control.value = String(year); });
+        activePreset = 'today';
+        selectingEnd = false;
+        calendarCursor = new Date(Date.UTC(year, month - 1, 1));
         updateCustomRange();
-        rangePanel.hidden = true;
-        rangeTrigger.setAttribute('aria-expanded', 'false');
+        closeRangePanel(true);
         setActivePeriod('day');
     });
 
     document.addEventListener('click', (event) => {
         if (!dateRangePicker.contains(event.target) && !rangePanel.contains(event.target)) {
-            rangePanel.hidden = true;
-            rangeTrigger.setAttribute('aria-expanded', 'false');
+            closeRangePanel();
         }
     });
 
-    dateRangePicker.addEventListener('keydown', (event) => {
+    rangePanel.addEventListener('keydown', (event) => {
         if (event.key === 'Escape' && !rangePanel.hidden) {
-            rangePanel.hidden = true;
-            rangeTrigger.setAttribute('aria-expanded', 'false');
-            rangeTrigger.focus();
+            closeRangePanel(true);
         }
     });
 

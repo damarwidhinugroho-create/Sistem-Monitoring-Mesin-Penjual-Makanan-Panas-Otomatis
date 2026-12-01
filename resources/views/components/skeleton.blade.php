@@ -20,5 +20,18 @@
                 <span></span>
             @endforeach
         </span>
+    @elseif ($type === 'table')
+        <span class="skeleton__table-row skeleton__table-row--heading" aria-hidden="true">
+            @foreach (range(1, 3) as $column)
+                <span></span>
+            @endforeach
+        </span>
+        @foreach (range(1, 5) as $row)
+            <span class="skeleton__table-row" aria-hidden="true">
+                @foreach (range(1, 3) as $column)
+                    <span></span>
+                @endforeach
+            </span>
+        @endforeach
     @endif
 </span>

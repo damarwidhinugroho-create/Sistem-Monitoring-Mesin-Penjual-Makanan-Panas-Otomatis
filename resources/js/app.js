@@ -1,6 +1,7 @@
 import './bootstrap';
 import Chart from 'chart.js/auto';
 import './periodPicker';
+import './customSelect';
 import './pageNavigation';
 import './dashboardSkeleton';
 import './riwayatAlert';
@@ -9,17 +10,17 @@ import './inventorySlots';
 import './inventoryTables';
 import './interactions';
 
-const theme = getComputedStyle(document.documentElement);
+const designTokens = getComputedStyle(document.documentElement);
 const colors = {
-    brand: theme.getPropertyValue('--chart-primary').trim(),
-    bar: theme.getPropertyValue('--chart-bar').trim(),
-    safe: theme.getPropertyValue('--safe').trim(),
-    border: theme.getPropertyValue('--border-light').trim(),
-    secondary: theme.getPropertyValue('--chart-secondary').trim(),
-    muted: theme.getPropertyValue('--text-muted').trim(),
+    brand: designTokens.getPropertyValue('--chart-primary').trim(),
+    bar: designTokens.getPropertyValue('--chart-bar').trim(),
+    safe: designTokens.getPropertyValue('--safe').trim(),
+    border: designTokens.getPropertyValue('--border-light').trim(),
+    secondary: designTokens.getPropertyValue('--chart-secondary').trim(),
+    muted: designTokens.getPropertyValue('--text-muted').trim(),
 };
 
-Chart.defaults.font.family = theme.getPropertyValue('--font-sans').trim();
+Chart.defaults.font.family = designTokens.getPropertyValue('--font-sans').trim();
 Chart.defaults.font.size = 11;
 Chart.defaults.color = colors.muted;
 const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -46,8 +47,7 @@ function formatCurrency(value) {
     return `Rp${new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 }).format(value)}`;
 }
 
-function updateTheme() {
-    const isDark = document.documentElement.dataset.theme === 'dark';
+function updateChartColors() {
     const theme = getComputedStyle(document.documentElement);
 
     colors.brand = theme.getPropertyValue('--chart-primary').trim();
@@ -74,11 +74,6 @@ function updateTheme() {
         chart.update(reduceMotion ? 'none' : undefined);
     });
 
-    document.querySelectorAll('[data-theme-toggle]').forEach((button) => {
-        button.setAttribute('aria-pressed', String(isDark));
-        button.setAttribute('aria-label', isDark ? 'Aktifkan mode terang' : 'Aktifkan mode gelap');
-        button.setAttribute('title', isDark ? 'Aktifkan mode terang' : 'Aktifkan mode gelap');
-    });
 }
 
 document.querySelectorAll('canvas[data-chart-type]').forEach((canvas) => {
@@ -186,64 +181,7 @@ document.querySelectorAll('canvas[data-chart-type]').forEach((canvas) => {
     }
 });
 
-    const themeSwitches = document.querySelectorAll('.sidebar__theme');
-    let themeTransitionTimer;
-
-    function applyTheme(theme) {
-        const root = document.documentElement;
-        const nextTheme = theme === 'dark' ? 'dark' : 'light';
-
-        if (nextTheme === 'dark') {
-            root.dataset.theme = 'dark';
-        } else {
-            delete root.dataset.theme;
-        }
-        root.style.colorScheme = nextTheme;
-
-        localStorage.setItem('operator-theme', nextTheme);
-        root.dataset.themeChanging = '';
-        window.clearTimeout(themeTransitionTimer);
-
-        themeSwitches.forEach((switcher) => {
-            switcher.dataset.active = nextTheme;
-            switcher.classList.toggle('is-dark', nextTheme === 'dark');
-            switcher.querySelectorAll('[data-theme-choice]').forEach((button) => {
-                const active = button.dataset.themeChoice === nextTheme;
-                button.setAttribute('aria-checked', String(active));
-                button.tabIndex = active ? 0 : -1;
-            });
-        });
-        updateTheme();
-
-        themeTransitionTimer = window.setTimeout(() => {
-            delete root.dataset.themeChanging;
-        }, reduceMotion ? 0 : 180);
-    }
-
-    themeSwitches.forEach((switcher) => {
-        switcher.querySelectorAll('[data-theme-choice]').forEach((button) => {
-            button.addEventListener('click', () => applyTheme(button.dataset.themeChoice));
-        });
-
-        switcher.addEventListener('keydown', (event) => {
-            if (!['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
-            event.preventDefault();
-            const nextTheme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
-            applyTheme(nextTheme);
-            switcher.querySelector(`[data-theme-choice="${nextTheme}"]`)?.focus();
-        });
-    });
-
-    applyTheme(document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light');
-
-document.querySelectorAll('[data-theme-toggle]').forEach((button) => {
-    button.addEventListener('click', () => {
-        const nextTheme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
-        applyTheme(nextTheme);
-    });
-});
-
-updateTheme();
+updateChartColors();
 
 document.querySelectorAll('[data-chart-period]').forEach((button) => {
     button.addEventListener('click', () => {

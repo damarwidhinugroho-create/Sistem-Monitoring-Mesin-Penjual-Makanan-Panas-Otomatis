@@ -8,80 +8,71 @@ function initializeDashboardSkeleton() {
         return;
     }
 
-    stage.dataset.dashboardControllerReady = 'true';
-    const minimumDuration = 400;
-    const maximumDuration = 1200;
-    const startedAt = performance.now();
+    const minimumDuration = 180;
+    let skeletonShownAt = 0;
     let dataReady = false;
     let finished = false;
+    let finishTimer;
 
-    stage.dataset.dashboardState = 'loading';
-    content.setAttribute('aria-hidden', 'true');
-    content.inert = true;
-    skeleton.hidden = false;
-    if (status) {
-        status.hidden = false;
-    }
+    stage.setAttribute('aria-busy', 'true');
+    stage.dataset.dashboardControllerReady = 'true';
+    skeleton.hidden = true;
+    if (status) status.hidden = true;
 
     const finish = () => {
-        if (finished) {
+        if (finished) return;
+        finished = true;
+        window.clearTimeout(showSkeletonTimer);
+        stage.removeAttribute('aria-busy');
+        stage.dataset.dashboardState = skeletonShownAt ? 'revealing' : 'ready';
+        content.inert = false;
+        content.removeAttribute('aria-hidden');
+
+        if (!skeletonShownAt) {
+            skeleton.hidden = true;
+            if (status) status.hidden = true;
             return;
         }
 
-        finished = true;
-        stage.dataset.dashboardState = 'revealing';
-        content.inert = false;
-        content.removeAttribute('aria-hidden');
         content.classList.add('dashboard-content--entering');
-
-        const motionToken = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-            ? '--motion-reduced-duration'
-            : '--motion-reveal-total';
-        const revealDuration = Number.parseFloat(
-            getComputedStyle(document.documentElement).getPropertyValue(motionToken),
-        );
-
         window.setTimeout(() => {
             skeleton.hidden = true;
-            if (status) {
-                status.hidden = true;
-            }
+            if (status) status.hidden = true;
             stage.dataset.dashboardState = 'ready';
             content.classList.remove('dashboard-content--entering');
-        }, revealDuration);
+        }, window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 120 : 250);
     };
 
-    const markReady = () => {
+    const finishAfterMinimumVisibility = () => {
+        if (!dataReady) return;
+        const visibleFor = skeletonShownAt ? performance.now() - skeletonShownAt : minimumDuration;
+        finishTimer = window.setTimeout(finish, Math.max(0, minimumDuration - visibleFor));
+    };
+
+    const showSkeletonTimer = window.setTimeout(() => {
+        if (dataReady) return;
+        skeletonShownAt = performance.now();
+        stage.dataset.dashboardState = 'loading';
+        content.setAttribute('aria-hidden', 'true');
+        content.inert = true;
+        skeleton.hidden = false;
+        if (status) status.hidden = false;
+    }, 150);
+
+    window.addEventListener('dashboard:data-ready', () => {
         dataReady = true;
-
-        if (performance.now() - startedAt >= minimumDuration) {
-            finish();
-        }
-    };
-
-    window.addEventListener('dashboard:data-ready', markReady, { once: true });
-
-    const minimumTimer = window.setTimeout(() => {
-        if (dataReady) {
-            finish();
-        }
-    }, minimumDuration);
-
-    const maximumTimer = window.setTimeout(() => {
-        window.clearTimeout(minimumTimer);
-        finish();
-    }, maximumDuration);
+        finishAfterMinimumVisibility();
+    }, { once: true });
 
     window.addEventListener('pagehide', () => {
-        window.clearTimeout(minimumTimer);
-        window.clearTimeout(maximumTimer);
+        window.clearTimeout(showSkeletonTimer);
+        window.clearTimeout(finishTimer);
+        stage.removeAttribute('aria-busy');
         stage.dataset.dashboardState = 'ready';
         content.inert = false;
         content.removeAttribute('aria-hidden');
         skeleton.hidden = true;
-        if (status) {
-            status.hidden = true;
-        }
+        if (status) status.hidden = true;
     }, { once: true });
 
     window.setTimeout(() => window.dispatchEvent(new Event('dashboard:data-ready')), 0);

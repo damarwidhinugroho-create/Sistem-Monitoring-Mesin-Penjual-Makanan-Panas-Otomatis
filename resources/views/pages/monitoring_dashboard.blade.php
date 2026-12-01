@@ -35,14 +35,16 @@
                 <x-kartu-ringkasan
                     label="Penjualan hari ini"
                     :value="'Rp'.number_format($dashboard['sales']['today']['revenue'], 0, ',', '.')"
-                    :detail="$dashboard['sales']['today']['change_label'].' dibanding kemarin · Data simulasi'"
+                    :detail="$dashboard['sales']['today']['change_label'].' dibanding kemarin'"
+                    meta="Data simulasi"
                     icon-name="money"
                     class="dashboard__summary-card"
                 />
                 <x-kartu-ringkasan
                     label="Pesanan hari ini"
                     :value="number_format($dashboard['sales']['today']['orders'], 0, ',', '.')"
-                    :detail="'Rata-rata Rp'.number_format($dashboard['sales']['today']['average_order'], 0, ',', '.').' · Data simulasi'"
+                    :detail="'Rata-rata Rp'.number_format($dashboard['sales']['today']['average_order'], 0, ',', '.')"
+                    meta="Data simulasi"
                     icon-name="receipt"
                     class="dashboard__summary-card"
                 />
@@ -58,7 +60,8 @@
                 <x-kartu-ringkasan
                     label="Suhu mesin"
                     :value="number_format($dashboard['sales']['temperature']['value'], 1, ',', '.').' °C'"
-                    :detail="$dashboard['sales']['temperature']['status'].' · Data simulasi'"
+                    :detail="$dashboard['sales']['temperature']['status']"
+                    meta="Data simulasi"
                     icon-name="thermometer"
                     class="dashboard__summary-card"
                 />
@@ -72,7 +75,7 @@
                 class="dashboard__panel dashboard__panel--sales"
             >
                 <x-slot:actions>
-                    <label class="dashboard__filter">
+                    <div class="dashboard__filter">
                         <span class="visually-hidden">Filter periode penjualan</span>
                         <select
                             aria-label="Filter periode penjualan simulasi"
@@ -93,7 +96,7 @@
                                 data-comparison="{{ $weeklySales['comparison_label'] }}"
                             >7 hari terakhir</option>
                         </select>
-                    </label>
+                    </div>
                 </x-slot:actions>
 
                 <div class="dashboard__sales-summary" aria-label="Ringkasan periode penjualan simulasi">

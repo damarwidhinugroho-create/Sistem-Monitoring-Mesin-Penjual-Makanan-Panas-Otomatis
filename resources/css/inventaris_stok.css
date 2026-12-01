@@ -106,10 +106,6 @@
     border-color: var(--stock-empty);
 }
 
-:root[data-theme="dark"] .inventory__slots {
-    box-shadow: 0 4px 14px rgb(0 0 0 / 24%);
-}
-
 .inventory__slots-header {
     display: flex;
     align-items: center;
@@ -173,12 +169,6 @@
     background: rgb(255 255 255 / 38%);
     box-shadow: 0 4px 16px rgb(31 41 55 / 8%);
     color: var(--text-primary);
-}
-
-:root[data-theme="dark"] .slot-card {
-    border-color: rgb(148 163 184 / 25%);
-    background: rgb(31 41 55 / 78%);
-    box-shadow: 0 4px 16px rgb(0 0 0 / 24%);
 }
 
 .slot-card__top {
@@ -269,12 +259,6 @@
     background: var(--brand-primary-light);
     color: var(--brand-primary);
     font-size: 12px;
-}
-
-:root[data-theme="dark"] .slot-card__edit {
-    border-color: #38bdf8;
-    background: #0c4a6e;
-    color: #f0f9ff;
 }
 
 /* Riwayat restock, tombol halaman, dan gaya tombol umum. */
@@ -472,15 +456,6 @@
 
 .dialog .dialog__edit:hover:not(:disabled) {
     background: var(--gold-hover);
-}
-
-:root[data-theme="dark"] .dialog__edit {
-    border-color: #38bdf8;
-    color: #7dd3fc;
-}
-
-:root[data-theme="dark"] .dialog__close {
-    border-color: var(--border);
 }
 
 /* Kurangi jumlah kolom slot di tablet dan HP. */

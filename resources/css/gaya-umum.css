@@ -1,10 +1,7 @@
 @import './detail_desain.css';
+@import './dashboard_skeleton.css';
 
 /* Aturan dasar buat semua halaman dan elemen umum. */
-@view-transition {
-    navigation: auto;
-}
-
 * {
     box-sizing: border-box;
 }
@@ -16,27 +13,8 @@
 html {
     min-height: 100%;
     background-color: var(--canvas);
+    color-scheme: light;
     scroll-behavior: smooth;
-}
-
-html,
-body,
-.surface,
-.chart-card,
-.stat-card,
-.slot-card,
-.login-card,
-.sidebar,
-.operator-header,
-.operator-content,
-.form-control,
-.dialog,
-.toast {
-    transition:
-        background-color 180ms var(--motion-ease),
-        border-color 180ms var(--motion-ease),
-        color 180ms var(--motion-ease),
-        box-shadow 180ms var(--motion-ease);
 }
 
 html, body {
@@ -52,22 +30,31 @@ body {
     font-size: var(--font-size-base);
 }
 
-button, input, select {
+button, input {
     color: inherit;
     font: inherit;
-    transition: color var(--motion-color-duration) ease-out, background-color var(--motion-color-duration) ease-out, border-color var(--motion-color-duration) ease-out;
 }
 
 button {
     cursor: pointer;
+    transition:
+        color var(--motion-color-duration) var(--motion-ease-out),
+        background-color var(--motion-color-duration) var(--motion-ease-out),
+        border-color var(--motion-color-duration) var(--motion-ease-out),
+        opacity var(--motion-color-duration) var(--motion-ease-out),
+        transform var(--motion-dropdown-duration) var(--motion-ease-move);
+}
+
+button:active:not(:disabled) {
+    transform: scale(var(--motion-press-scale));
 }
 
 a {
     color: inherit;
-    transition: color var(--motion-color-duration) ease-out, background-color var(--motion-color-duration) ease-out;
+    transition: color var(--motion-color-duration) var(--motion-ease-out), background-color var(--motion-color-duration) var(--motion-ease-out);
 }
 
-button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible {
+button:focus-visible, a:focus-visible, input:focus-visible {
     outline: 2px solid var(--chart-primary);
     outline-offset: 2px;
 }
@@ -122,12 +109,12 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .report__export-button,
 .report-dialog__actions button {
     transition:
-        transform 180ms var(--motion-ease),
-        box-shadow 180ms var(--motion-ease),
-        opacity 180ms ease,
-        color var(--motion-color-duration) ease,
-        background-color var(--motion-color-duration) ease,
-        border-color var(--motion-color-duration) ease;
+        transform var(--motion-dropdown-duration) var(--motion-ease-move),
+        box-shadow var(--motion-dropdown-duration) var(--motion-ease-move),
+        opacity var(--motion-color-duration) var(--motion-ease-out),
+        color var(--motion-color-duration) var(--motion-ease-out),
+        background-color var(--motion-color-duration) var(--motion-ease-out),
+        border-color var(--motion-color-duration) var(--motion-ease-out);
 }
 
 .button:hover:not(:disabled),
@@ -144,29 +131,13 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .slot-card__edit:active:not(:disabled),
 .report__export-button:active:not(:disabled),
 .report-dialog__actions button:active:not(:disabled) {
-    transform: translateY(0) scale(.98);
+    transform: scale(var(--motion-press-scale));
 }
 
 .surface, .chart-card, .stat-card, .slot-card {
     transition:
-        background-color var(--motion-color-duration) ease,
-        border-color var(--motion-color-duration) ease;
-}
-
-.button-spinner {
-    display: inline-block;
-    width: 14px;
-    height: 14px;
-    margin-right: 8px;
-    border: 2px solid currentColor;
-    border-right-color: transparent;
-    border-radius: 50%;
-    vertical-align: -2px;
-    animation: button-spin 700ms linear infinite;
-}
-
-@keyframes button-spin {
-    to { transform: rotate(360deg); }
+        opacity var(--motion-color-duration) var(--motion-ease-out),
+        transform var(--motion-dropdown-duration) var(--motion-ease-move);
 }
 
 .toast-region {
@@ -188,7 +159,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
     box-shadow: var(--surface-shadow);
     opacity: 0;
     transform: translateY(8px);
-    transition: opacity 220ms var(--motion-ease), transform 220ms var(--motion-ease);
+    transition: opacity var(--motion-enter-duration) var(--motion-ease-out), transform var(--motion-enter-duration) var(--motion-ease-out);
 }
 
 .toast--visible {
@@ -198,6 +169,15 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 
 .toast--success { border-left: 4px solid var(--safe); }
 .toast--error { border-left: 4px solid var(--critical); }
+
+.toast--success.toast--visible {
+    animation: success-confirm var(--motion-success-duration, 180ms) var(--motion-ease-out) both;
+}
+
+@keyframes success-confirm {
+    0%, 100% { transform: translateY(0) scale(1); }
+    50% { transform: translateY(0) scale(1.02); }
+}
 
 .toast__action {
     display: block;
@@ -209,41 +189,6 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
     background: var(--card);
     color: var(--brand-primary);
     font-weight: 800;
-}
-
-.initial-page-loader {
-    position: fixed;
-    z-index: 200;
-    inset: 0;
-    display: grid;
-    place-content: center;
-    justify-items: center;
-    gap: 12px;
-    background: var(--canvas);
-    color: var(--text-secondary);
-    font-size: var(--type-label);
-    font-weight: 700;
-    letter-spacing: .08em;
-    transition: opacity 280ms var(--motion-ease), transform 280ms var(--motion-ease);
-}
-
-.initial-page-loader--leaving {
-    opacity: 0;
-    transform: scale(1.015);
-    pointer-events: none;
-}
-
-.initial-page-loader__mark,
-.error-state__illustration {
-    width: 52px;
-    height: 52px;
-    border: 4px solid color-mix(in srgb, var(--brand-primary) 18%, transparent);
-    border-top-color: var(--sidebar-accent);
-    border-radius: 50%;
-}
-
-.initial-page-loader__mark {
-    animation: button-spin 800ms linear infinite;
 }
 
 .error-page {
@@ -513,10 +458,6 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
     opacity: 1;
 }
 
-:root[data-theme="dark"] .sidebar__item--active img:not(.sidebar__icon--dashboard-active) {
-    filter: brightness(0) invert(1);
-}
-
 .sidebar__operator {
     padding: var(--space-2xl) var(--space-xl) 0;
 }
@@ -756,7 +697,6 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
     flex: 1;
     margin: 0 auto;
     padding: var(--space-sm) var(--page-padding) 0;
-    view-transition-name: operator-content;
 }
 
 .operator-footer {
@@ -771,7 +711,6 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
     color: var(--text-muted);
     font-size: var(--font-size-3xs);
     letter-spacing: .04em;
-    view-transition-name: operator-footer;
 }
 
 /* Judul halaman, keterangan singkat, dan judul tiap bagian. */
@@ -1177,6 +1116,25 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
     background: var(--canvas);
 }
 
+.data-table tbody tr {
+    animation: table-row-enter var(--motion-enter-duration) var(--motion-ease-out) both;
+}
+
+.data-table tbody tr:nth-child(2) { animation-delay: calc(var(--motion-row-stagger) * 1); }
+.data-table tbody tr:nth-child(3) { animation-delay: calc(var(--motion-row-stagger) * 2); }
+.data-table tbody tr:nth-child(4) { animation-delay: calc(var(--motion-row-stagger) * 3); }
+.data-table tbody tr:nth-child(5) { animation-delay: calc(var(--motion-row-stagger) * 4); }
+.data-table tbody tr:nth-child(6) { animation-delay: calc(var(--motion-row-stagger) * 5); }
+.data-table tbody tr:nth-child(7) { animation-delay: calc(var(--motion-row-stagger) * 6); }
+.data-table tbody tr:nth-child(8) { animation-delay: calc(var(--motion-row-stagger) * 7); }
+.data-table tbody tr:nth-child(9) { animation-delay: calc(var(--motion-row-stagger) * 8); }
+.data-table tbody tr:nth-child(10) { animation-delay: calc(var(--motion-row-stagger) * 9); }
+
+@keyframes table-row-enter {
+    from { opacity: 0; transform: translateY(var(--motion-rise)); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
 .login-card {
     width: var(--size-login-card);
     max-width: 100%;
@@ -1266,54 +1224,6 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
     clip-path: inset(50%);
 }
 
-/* Cross-document transitions are ignored by browsers without MPA support. */
-.sidebar {
-    view-transition-name: operator-sidebar;
-}
-
-.operator-header {
-    view-transition-name: operator-header;
-}
-
-::view-transition-group(root),
-::view-transition-old(root),
-::view-transition-new(root),
-::view-transition-group(operator-sidebar),
-::view-transition-old(operator-sidebar),
-::view-transition-new(operator-sidebar),
-::view-transition-group(operator-header),
-::view-transition-old(operator-header),
-::view-transition-new(operator-header),
-::view-transition-group(operator-footer),
-::view-transition-old(operator-footer),
-::view-transition-new(operator-footer) {
-    animation: none;
-}
-
-::view-transition-group(operator-content) {
-    animation-duration: var(--motion-page-duration);
-}
-
-::view-transition-old(operator-content) {
-    animation: page-fade-out var(--motion-page-duration) var(--motion-ease) both;
-}
-
-::view-transition-new(operator-content) {
-    animation: page-fade-in var(--motion-page-duration) var(--motion-ease) both;
-}
-
-@keyframes page-fade-out {
-    to {
-        opacity: 0;
-    }
-}
-
-@keyframes page-fade-in {
-    from {
-        opacity: 0;
-    }
-}
-
 /* Skeleton appears during same-origin page navigation. */
 .page-scroll-locked,
 .page-scroll-locked body {
@@ -1368,50 +1278,6 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
     grid-template-rows: repeat(2, minmax(0, 1fr));
 }
 
-.page-loading__placeholder {
-    display: block;
-    border-radius: var(--radius-sm);
-    background: color-mix(in srgb, var(--border-light) 70%, var(--canvas));
-}
-
-.page-loading__title {
-    width: min(280px, 45%);
-    height: 34px;
-}
-
-.page-loading__toolbar {
-    width: min(220px, 28%);
-    height: 38px;
-}
-
-.page-loading__stat {
-    min-height: 126px;
-}
-
-.page-loading__panel {
-    min-height: 0;
-}
-
-.page-loading__placeholder {
-    animation: skeleton-appear var(--motion-color-duration) ease-out both;
-}
-
-@keyframes skeleton-appear {
-    from {
-        opacity: .55;
-    }
-
-    to {
-        opacity: 1;
-    }
-}
-
-/* Bikin pergantian warna tema terasa lebih halus. */
-:root[data-theme-changing] body,
-:root[data-theme-changing] body * {
-    transition: color var(--motion-color-duration) ease-out, background-color var(--motion-color-duration) ease-out, border-color var(--motion-color-duration) ease-out !important;
-}
-
 .data-table-wrap {
     max-width: 100%;
 }
@@ -1423,15 +1289,98 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 /* Bayangan tipis yang konsisten pada kartu, tanpa efek hover. */
 .surface, .chart-card, .stat-card, .slot-card, .login-card {
     box-shadow: var(--surface-shadow);
-    transition: background-color var(--motion-color-duration) ease-out, border-color var(--motion-color-duration) ease-out, color var(--motion-color-duration) ease-out;
 }
 
-:root[data-theme="dark"] .surface,
-:root[data-theme="dark"] .chart-card,
-:root[data-theme="dark"] .stat-card,
-:root[data-theme="dark"] .slot-card,
-:root[data-theme="dark"] .login-card {
+.custom-select {
+    position: relative;
+    display: inline-flex;
+    width: max-content;
+    max-width: 100%;
+    min-width: 0;
+}
+
+.custom-select .custom-select__native {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    pointer-events: none;
+}
+
+.custom-select__trigger {
+    display: flex;
+    width: max-content;
+    min-width: 100%;
+    min-height: 38px;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-sm);
+    border: var(--border-width) solid var(--border-light);
+    border-radius: var(--radius-sm);
+    padding: var(--space-xs) var(--space-sm);
+    background: var(--card);
+    color: var(--text-primary);
+    font-size: var(--type-label);
+    text-align: left;
+}
+
+.custom-select__trigger svg {
+    width: 14px;
+    height: 14px;
+    flex: 0 0 14px;
+    fill: none;
+    stroke: currentColor;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-width: 1.5;
+    transition: transform var(--motion-dropdown-duration) var(--motion-ease-move);
+}
+
+.custom-select__trigger[aria-expanded="true"] svg {
+    transform: rotate(180deg);
+}
+
+.custom-select__options {
+    position: absolute;
+    z-index: 25;
+    top: calc(100% + var(--space-xs));
+    right: 0;
+    left: 0;
+    max-height: 240px;
+    overflow-y: auto;
+    border: var(--border-width) solid var(--border);
+    border-radius: var(--radius-card);
+    padding: var(--space-xs);
+    background: var(--card);
     box-shadow: var(--surface-shadow);
+    transform-origin: top right;
+}
+
+.custom-select__options[hidden] {
+    display: none;
+}
+
+.custom-select__option {
+    min-height: 34px;
+    align-content: center;
+    border-radius: var(--radius-sm);
+    padding: var(--space-xs) var(--space-sm);
+    cursor: pointer;
+    font-size: var(--type-label);
+    animation: dropdown-option-enter var(--motion-dropdown-duration) var(--motion-ease-out) both;
+    animation-delay: calc(var(--option-index, 0) * var(--motion-row-stagger));
+}
+
+.custom-select__option:hover,
+.custom-select__option[aria-selected="true"] {
+    background: var(--brand-primary-light);
+    color: var(--text-primary);
+}
+
+@keyframes dropdown-option-enter {
+    from { opacity: 0; transform: translateY(var(--motion-rise)); }
+    to { opacity: 1; transform: translateY(0); }
 }
 
 /* Penyesuaian layout untuk layar tablet. */
@@ -1457,32 +1406,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
     }
 }
 
-/* Penyesuaian untuk HP: sidebar jadi menu mendatar dan konten dirapikan. */
+/* Penyesuaian konten untuk layar HP. */
 @media (max-width: 760px) {
-    .sidebar {
-        position: fixed;
-        z-index: 40;
-        inset: 0 auto 0 0;
-        width: min(280px, calc(100vw - 32px));
-        height: 100dvh;
-        border-right: 2px solid var(--brand-primary-dark);
-        border-bottom: 0;
-    }
-
-    .sidebar__navigation {
-        flex: none;
-        flex-direction: row;
-        overflow-x: auto;
-        padding: var(--space-sm) var(--space-sm);
-    }
-
-    .sidebar__item {
-        min-height: 42px;
-        flex: 0 0 auto;
-        gap: var(--space-sm);
-        padding: 0 var(--space-md);
-    }
-
     .sidebar__operator {
         padding: var(--space-sm) var(--space-md);
     }
@@ -1544,20 +1469,6 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 
 /* Layout untuk HP yang layarnya lebih kecil lagi. */
 @media (max-width: 520px) {
-    .sidebar__brand {
-        gap: var(--space-sm);
-        padding-inline: var(--space-md);
-    }
-
-    .sidebar__navigation {
-        gap: var(--space-xs);
-    }
-
-    .sidebar__item {
-        min-height: 40px;
-        font-size: var(--type-label);
-    }
-
     .stat-grid, .machine__grid {
         grid-template-columns: minmax(0, 1fr);
     }
@@ -1617,69 +1528,19 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
     }
 }
 
-/* Kurangi animasi kalau perangkat pengguna mengaktifkan opsi minim gerakan. */
-:root[data-theme="dark"] input,
-:root[data-theme="dark"] select,
-:root[data-theme="dark"] textarea {
-    background: #1A2A22;
-    color: #F5F1DA;
-    border-color: #789887;
-}
-
-:root[data-theme="dark"] input::placeholder,
-:root[data-theme="dark"] textarea::placeholder {
-    color: #B7C7BC;
-}
-
-:root[data-theme="dark"] .badge,
-:root[data-theme="dark"] .lencana-status,
-:root[data-theme="dark"] .chart-card__control {
-    border-color: #789887;
-}
-
-:root[data-theme="dark"] .dialog,
-:root[data-theme="dark"] .report-dialog,
-:root[data-theme="dark"] .date-range-picker__panel,
-:root[data-theme="dark"] .period-picker__panel,
-:root[data-theme="dark"] .toast {
-    border: 2px solid #789887;
-    background: #1B3026;
-    color: #F5F1DA;
-    box-shadow: 5px 5px 0 #08150F;
-}
-
-:root[data-theme="dark"] .data-table tbody tr:nth-child(even) td,
-:root[data-theme="dark"] .dashboard__stock-row {
-    background: #21382E;
-}
-
 @media (prefers-reduced-motion: reduce) {
     html {
         scroll-behavior: auto;
-    }
-
-    ::view-transition-group(root),
-    ::view-transition-old(root),
-    ::view-transition-new(root),
-    ::view-transition-group(operator-sidebar),
-    ::view-transition-old(operator-sidebar),
-    ::view-transition-new(operator-sidebar),
-    ::view-transition-group(operator-header),
-    ::view-transition-old(operator-header),
-    ::view-transition-new(operator-header),
-    ::view-transition-group(operator-footer),
-    ::view-transition-old(operator-footer),
-    ::view-transition-new(operator-footer),
-    ::view-transition-group(operator-content),
-    ::view-transition-old(operator-content),
-    ::view-transition-new(operator-content) {
-        animation: none;
     }
 
     .reveal {
         animation: none;
         opacity: 1;
         transform: none;
+    }
+
+    .custom-select__option {
+        animation: none;
     }
 
     *, *::before, *::after {
@@ -1789,57 +1650,6 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 
 .sidebar__logout .icon {
     color: currentColor;
-}
-
-.sidebar__theme {
-    display: grid;
-    margin: 0 0 20px;
-}
-
-.sidebar__theme-options {
-    position: relative;
-    display: grid;
-    height: 38px;
-    grid-template-columns: 1fr 1fr;
-    align-items: center;
-    border: 1.5px solid var(--sidebar-border);
-    border-radius: 999px;
-    padding: 3px;
-    background: rgb(255 255 255 / 6%);
-}
-
-.sidebar__theme-options button {
-    position: relative;
-    z-index: 2;
-    height: 30px;
-    border: 0;
-    border-radius: 999px;
-    background: transparent;
-    color: var(--sidebar-muted);
-    font-size: 11px;
-    font-weight: 800;
-}
-
-.sidebar__theme-options button[aria-checked="true"] {
-    color: var(--sidebar-active-text);
-}
-
-.sidebar__theme-indicator {
-    position: absolute;
-    z-index: 1;
-    left: 3px;
-    width: calc(50% - 3px);
-    height: 30px;
-    border: 1.5px solid var(--sidebar-active-text);
-    border-radius: 999px;
-    background: var(--sidebar-active);
-    box-shadow: 2px 2px 0 var(--sidebar-active-text);
-    transition: transform 220ms var(--motion-ease);
-}
-
-.sidebar__theme[data-active="dark"] .sidebar__theme-indicator,
-.sidebar__theme.is-dark .sidebar__theme-indicator {
-    transform: translateX(100%);
 }
 
 .sidebar__navigation {
@@ -2018,13 +1828,19 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .sidebar__navigation {
     flex: 1;
     min-height: 0;
+    align-items: stretch;
+    flex-direction: column;
     gap: 4px;
     overflow-y: auto;
 }
 
 .sidebar__item {
     position: relative;
+    width: 100%;
+    min-width: 0;
     min-height: 44px;
+    flex: 0 0 auto;
+    align-items: center;
     border: 1.5px solid transparent;
     border-radius: 999px;
     padding: 0 14px;
@@ -2032,6 +1848,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 }
 
 .sidebar__item--active {
+    min-height: 44px;
     border-color: var(--sidebar-active-text);
     background: var(--sidebar-active);
     color: var(--sidebar-active-text);
@@ -2062,6 +1879,10 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
     color: var(--sidebar-bg);
     font-size: 11px;
     font-weight: 800;
+}
+
+.sidebar__drawer-close {
+    display: none;
 }
 
 .sidebar__settings {
@@ -2213,45 +2034,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 
 
 
-.logout-overlay {
-    position: fixed;
-    z-index: 310;
-    inset: 0;
-    display: grid;
-    place-content: center;
-    justify-items: center;
-    gap: 14px;
-    background: var(--canvas);
-    color: var(--brand-primary);
-    animation: logout-enter 220ms var(--motion-ease) both;
-}
-
-.logout-overlay--leaving {
-    animation: logout-leave 220ms var(--motion-ease) both;
-}
-
-.logout-overlay__mark {
-    display: grid;
-    width: 58px;
-    height: 58px;
-    place-items: center;
-    border: 3px solid var(--sidebar-accent);
-    border-radius: 50%;
-    color: var(--brand-primary);
-    font-size: 24px;
-    font-weight: 800;
-}
-
-@keyframes logout-enter {
-    from { opacity: 0; }
-    to { opacity: 1; }
-}
-
-@keyframes logout-leave {
-    to { opacity: 0; }
-}
-
-@media (max-width: 760px) {
+@media (max-width: 1023px) {
     .sidebar {
         position: fixed;
         z-index: 40;
@@ -2262,6 +2045,10 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
         border-radius: 0;
         transform: translateX(calc(-100% - 24px));
         transition: transform 320ms var(--motion-ease);
+    }
+
+    body.sidebar-open {
+        overflow: hidden;
     }
 
     body.sidebar-open .sidebar {
@@ -2335,6 +2122,44 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
         padding-inline: 16px;
     }
 
+    .sidebar__brand {
+        flex-direction: row;
+        align-items: center;
+        justify-content: flex-start;
+        padding: 0 var(--space-xs) var(--space-sm);
+        text-align: left;
+    }
+
+    .sidebar__brand-copy {
+        align-items: flex-start;
+    }
+
+    .sidebar__drawer-close {
+        display: grid;
+        width: 44px;
+        height: 44px;
+        flex: 0 0 44px;
+        place-items: center;
+        border: 1.5px solid var(--sidebar-border);
+        border-radius: var(--radius-card);
+        margin-left: auto;
+        background: var(--sidebar-bg);
+        color: var(--sidebar-text);
+    }
+
+    .sidebar__drawer-close svg {
+        width: 18px;
+        height: 18px;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 2;
+        stroke-linecap: round;
+    }
+
+    .sidebar__drawer-close:active {
+        transform: scale(.97);
+    }
+
     .dashboard__layout {
         grid-template-columns: minmax(0, 1fr);
         grid-template-areas:
@@ -2348,68 +2173,4 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 
-}
-
-@media (max-width: 760px) {
-    .sidebar {
-        position: relative;
-        inset: auto;
-        width: 100%;
-        align-items: stretch;
-        overflow: visible;
-        border: 0;
-        padding: var(--space-sm);
-    }
-
-    .sidebar__panel {
-        flex: 0 0 auto;
-        max-height: none;
-        overflow: visible;
-        border-radius: var(--radius-card);
-        padding: var(--space-md);
-    }
-
-    .sidebar__brand {
-        flex-direction: row;
-        justify-content: flex-start;
-        padding: 0 var(--space-xs) var(--space-sm);
-        text-align: left;
-    }
-
-    .sidebar__brand-copy {
-        align-items: flex-start;
-    }
-
-    .sidebar__account {
-        margin-bottom: var(--space-sm);
-        padding-block: var(--space-sm);
-    }
-
-    .sidebar__navigation {
-        flex-direction: row;
-        overflow-x: auto;
-        padding: var(--space-xs) 0;
-    }
-
-    .sidebar__item,
-    .sidebar__item--active {
-        min-height: 40px;
-        flex: 0 0 auto;
-        gap: var(--space-sm);
-        padding: 0 var(--space-sm);
-    }
-
-    .sidebar__settings {
-        margin: var(--space-sm) var(--space-xs);
-        border-top: 0;
-        padding: 0;
-    }
-
-    .sidebar__help {
-        margin-top: var(--space-sm);
-    }
-
-    .sidebar__footer {
-        display: none;
-    }
 }
