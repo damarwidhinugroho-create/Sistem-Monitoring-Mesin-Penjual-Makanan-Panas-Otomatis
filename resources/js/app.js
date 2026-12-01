@@ -151,7 +151,12 @@ document.querySelectorAll('canvas[data-chart-type]').forEach((canvas) => {
                 x: {
                     grid: { display: false },
                     border: { color: colors.border },
-                    ticks: { color: colors.muted, maxRotation: 0, font: { size: 12 } },
+                    ticks: {
+                        color: colors.muted,
+                        maxRotation: 0,
+                        maxTicksLimit: canvas.closest('.dashboard__split-grid--charts') ? 8 : undefined,
+                        font: { size: 12 },
+                    },
                 },
                 y: {
                     beginAtZero: !isLine,

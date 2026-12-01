@@ -32,6 +32,8 @@ class OperatorPanelTest extends TestCase
             ->assertSee('Welcome back!')
             ->assertSee('MASUK KE DASHBOARD')
             ->assertSee('pageMotion-', false)
+            ->assertSee('data-page-loading', false)
+            ->assertSee('guest-page-loading', false)
             ->assertSee('data-vending-machine', false)
             ->assertSee('SAJI!')
             ->assertDontSee('SMART WARM FOOD')

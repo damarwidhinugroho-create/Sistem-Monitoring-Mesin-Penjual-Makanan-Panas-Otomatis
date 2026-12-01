@@ -13,6 +13,27 @@
 </head>
 <body>
     <main class="guest-layout">
+        <div class="page-loading guest-page-loading" data-page-loading aria-hidden="false">
+            <div class="page-loading__main" aria-hidden="true">
+                <header class="page-loading__heading">
+                    <span class="skeleton skeleton--text page-loading__title"></span>
+                    <span class="skeleton skeleton--text page-loading__toolbar"></span>
+                </header>
+                <section class="page-loading__stats">
+                    <span class="skeleton skeleton--card page-loading__stat"></span>
+                    <span class="skeleton skeleton--card page-loading__stat"></span>
+                    <span class="skeleton skeleton--card page-loading__stat"></span>
+                    <span class="skeleton skeleton--card page-loading__stat"></span>
+                </section>
+                <section class="page-loading__content">
+                    <span class="skeleton skeleton--card page-loading__panel"></span>
+                    <span class="skeleton skeleton--card page-loading__panel"></span>
+                    <span class="skeleton skeleton--card page-loading__panel"></span>
+                    <span class="skeleton skeleton--card page-loading__panel"></span>
+                </section>
+            </div>
+            <span class="visually-hidden" role="status" aria-live="polite">Memuat halaman berikutnya</span>
+        </div>
         @yield('content')
     </main>
 </body>

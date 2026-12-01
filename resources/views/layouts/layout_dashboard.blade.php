@@ -42,7 +42,7 @@
                 </div>
             </header>
             <section class="operator-content">
-                <div class="page-loading" data-page-loading hidden aria-hidden="true">
+                <div class="page-loading" data-page-loading aria-hidden="false">
                     <div class="page-loading__main" aria-hidden="true">
                         <header class="page-loading__heading">
                             <span class="skeleton skeleton--text page-loading__title"></span>

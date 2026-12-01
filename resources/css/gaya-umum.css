@@ -102,6 +102,27 @@ button:focus-visible, a:focus-visible, input:focus-visible {
     opacity: .55;
 }
 
+.button:disabled.is-loading,
+.login-submit:disabled.is-loading,
+.sidebar__logout:disabled.is-loading {
+    cursor: wait;
+    opacity: 1;
+}
+
+.button-loading-indicator {
+    width: 16px;
+    height: 16px;
+    flex: 0 0 16px;
+    border: 2px solid currentColor;
+    border-right-color: transparent;
+    border-radius: 50%;
+    animation: button-loading-spin 700ms linear infinite;
+}
+
+@keyframes button-loading-spin {
+    to { transform: rotate(360deg); }
+}
+
 .button,
 .login-submit,
 .sidebar__logout,
@@ -1242,6 +1263,12 @@ button:focus-visible, a:focus-visible, input:focus-visible {
     overflow: hidden;
     padding: var(--space-sm) 0 0;
     background: var(--canvas);
+}
+
+.guest-page-loading {
+    position: fixed;
+    z-index: 20;
+    padding: var(--space-2xl);
 }
 
 .page-loading__main {

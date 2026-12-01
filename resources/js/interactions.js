@@ -1,3 +1,5 @@
+import { navigateWithPageLoading } from './pageNavigation';
+
 const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 const motionStyles = getComputedStyle(document.documentElement);
 const loadingDelay = Number.parseFloat(motionStyles.getPropertyValue('--motion-loading-delay')) || 150;
@@ -18,7 +20,13 @@ export function setButtonLoading(button, loadingText) {
         delete button.dataset.loadingTimer;
         button.dataset.loadingShownAt = String(performance.now());
         button.classList.add('is-loading');
-        button.innerHTML = `<span class="visually-hidden">${button.dataset.loadingText}</span><span class="skeleton skeleton--button" aria-hidden="true"></span>`;
+        const indicator = document.createElement('span');
+        indicator.className = 'button-loading-indicator';
+        indicator.setAttribute('aria-hidden', 'true');
+        const label = document.createElement('span');
+        label.className = 'visually-hidden';
+        label.textContent = button.dataset.loadingText;
+        button.replaceChildren(indicator, label);
     }, loadingDelay));
     return true;
 }
@@ -239,11 +247,7 @@ passwordInput?.addEventListener('keyup', (event) => {
 });
 
 function transitionAfterLogin(destination) {
-    const transition = new CustomEvent('saji:login-success', {
-        cancelable: true,
-        detail: { destination },
-    });
-    if (window.dispatchEvent(transition)) window.location.assign(destination);
+    navigateWithPageLoading(new URL(destination, window.location.href));
 }
 
 loginForm?.addEventListener('submit', async (event) => {
@@ -292,7 +296,7 @@ loginForm?.addEventListener('submit', async (event) => {
             showToast(message, 'error');
             return;
         }
-        transitionAfterLogin(url.pathname + url.search);
+        transitionAfterLogin(url.href);
     } catch (error) {
         clearButtonLoading(submit);
         loginForm.dataset.submitting = 'false';
@@ -326,7 +330,7 @@ logoutForm?.addEventListener('submit', async (event) => {
             },
         });
         if (!response.ok) throw new Error('Logout gagal');
-        window.location.assign('/login');
+        navigateWithPageLoading(new URL('/login', window.location.href));
     } catch (error) {
         clearButtonLoading(button);
         if (originalLabel) button?.setAttribute('aria-label', originalLabel);
