@@ -18,7 +18,15 @@ export function setButtonLoading(button, loadingText) {
         delete button.dataset.loadingTimer;
         button.dataset.loadingShownAt = String(performance.now());
         button.classList.add('is-loading');
-        button.innerHTML = `<span class="visually-hidden">${button.dataset.loadingText}</span><span class="skeleton skeleton--button" aria-hidden="true"></span>`;
+        if (button.matches('[data-login-submit]')) {
+            const icon = button.querySelector('svg');
+            if (icon) {
+                icon.classList.add('login-submit__spinner');
+                icon.innerHTML = '<circle cx="12" cy="12" r="9" stroke-opacity=".25"></circle><path d="M21 12a9 9 0 0 0-9-9"></path>';
+            }
+        } else {
+            button.innerHTML = `<span class="visually-hidden">${button.dataset.loadingText}</span><span class="skeleton skeleton--button" aria-hidden="true"></span>`;
+        }
     }, loadingDelay));
     return true;
 }
@@ -264,7 +272,7 @@ loginForm?.addEventListener('submit', async (event) => {
     }
     loginForm.dataset.submitting = 'true';
     const submit = loginForm.querySelector('[type="submit"]');
-    setButtonLoading(submit, 'MEMPROSES...');
+    setButtonLoading(submit, submit?.textContent.trim() || 'MASUK KE DASHBOARD');
     try {
         const response = await fetch(loginForm.action, {
             method: 'POST',
@@ -302,35 +310,6 @@ loginForm?.addEventListener('submit', async (event) => {
         vending?.classList.add('is-shaking');
         window.setTimeout(() => vending?.classList.remove('is-shaking'), reduceMotion.matches ? 20 : 420);
         showToast('Username atau password tidak sesuai.', 'error');
-    }
-});
-
-const logoutForm = document.querySelector('.sidebar__account form');
-logoutForm?.addEventListener('submit', async (event) => {
-    event.preventDefault();
-    const button = logoutForm.querySelector('button');
-    if (button?.dataset.loading === 'true') return;
-    const originalLabel = button?.getAttribute('aria-label');
-    if (button) {
-        setButtonLoading(button, 'Sedang keluar');
-        button.setAttribute('aria-label', 'Sedang keluar');
-    }
-    try {
-        const csrf = document.querySelector('meta[name="csrf-token"]')?.content;
-        const response = await fetch(logoutForm.action, {
-            method: 'POST',
-            body: new FormData(logoutForm),
-            headers: {
-                'X-Requested-With': 'XMLHttpRequest',
-                ...(csrf ? { 'X-CSRF-TOKEN': csrf } : {}),
-            },
-        });
-        if (!response.ok) throw new Error('Logout gagal');
-        window.location.assign('/login');
-    } catch (error) {
-        clearButtonLoading(button);
-        if (originalLabel) button?.setAttribute('aria-label', originalLabel);
-        showToast('Gagal keluar. Coba lagi.', 'error', 'Coba lagi', () => logoutForm.requestSubmit());
     }
 });
 

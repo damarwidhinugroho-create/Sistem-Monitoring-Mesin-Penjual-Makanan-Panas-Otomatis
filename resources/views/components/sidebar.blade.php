@@ -1,7 +1,7 @@
 <aside class="sidebar" id="operator-sidebar" aria-label="Navigasi utama">
     <div class="sidebar__panel">
         <div class="sidebar__brand">
-            <span class="sidebar__logo" aria-hidden="true">S</span>
+            <span class="sidebar__logo" aria-hidden="true"><img src="{{ asset('images/branding/logo.png') }}" alt=""></span>
             <span class="sidebar__brand-copy"><strong>Saji</strong></span>
             <button class="sidebar__drawer-close" type="button" data-sidebar-close aria-label="Tutup navigasi">
                 <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
