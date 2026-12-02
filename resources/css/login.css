@@ -147,15 +147,27 @@
 }
 
 .vending-machine__logo {
+    position: relative;
     display: grid;
     aspect-ratio: 1;
     width: 100%;
-    place-items: center;
-    border: 2px solid var(--login-gold);
+    overflow: hidden;
+    border: 1.5px solid var(--login-gold);
     border-radius: 50%;
-    color: var(--login-gold);
-    font-size: clamp(13px, 4cqw, 20px);
-    font-weight: 900;
+    background: var(--login-dark);
+    place-items: center;
+}
+
+.vending-machine__logo img {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    display: block;
+    width: 290%;
+    height: 290%;
+    max-width: none;
+    object-fit: contain;
+    transform: translate(-50%, -50%);
 }
 
 .vending-machine__brand {
@@ -348,6 +360,22 @@
     color: var(--login-dark);
     font-size: clamp(9px, 2.2cqw, 12px);
     font-weight: 900;
+}
+
+.login-submit.is-loading {
+    justify-content: center;
+    gap: 8px;
+    cursor: wait;
+}
+
+.login-submit__spinner {
+    animation: login-submit-spin 800ms linear infinite;
+}
+
+@keyframes login-submit-spin {
+    to {
+        transform: rotate(360deg);
+    }
 }
 
 .login-submit svg {
@@ -688,4 +716,7 @@
         transition-duration: .01ms !important;
     }
 
+    .login-submit__spinner {
+        animation: none;
+    }
 }

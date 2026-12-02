@@ -18,7 +18,7 @@
         <div class="vending-machine" data-vending-machine>
             <div class="vending-machine__front">
                 <header class="vending-machine__header">
-                    <span class="vending-machine__logo" aria-hidden="true">S</span>
+                    <span class="vending-machine__logo" aria-hidden="true"><img src="{{ asset('images/branding/logo.png') }}" alt=""></span>
                     <span class="vending-machine__brand">
                         <strong>SAJI!</strong>
                     </span>
