@@ -118,7 +118,6 @@
                         data-slot-product="{{ $slot['product'] }}" data-slot-stock="{{ $slot['stock'] }}"
                         data-slot-price="{{ $slot['price'] }}"
                         data-slot-capacity="{{ $slot['capacity'] ?: 10 }}"
-                        data-filled-at="{{ $slot['filled_at'] !== '—' ? $slot['filled_at'] : '' }}"
                         data-update-url="{{ route('inventory.slots.update', ['slot' => $slot['slot']]) }}" aria-haspopup="dialog">
                         Edit
                     </button>
@@ -208,13 +207,6 @@
                     <label class="dialog__label" for="slot-stock">Jumlah Stok</label>
                     <input class="dialog__input" id="slot-stock" name="stock" type="number" min="0" required
                         aria-required="true">
-                </div>
-
-                <div class="dialog__row">
-                    <label class="dialog__label" for="slot-filledat">Tanggal Refill</label>
-                    <input class="dialog__input" id="slot-filledat" name="filled_at" type="text"
-                        placeholder="DD/MM/YYYY HH:mm" pattern="[0-9]{2}/[0-9]{2}/[0-9]{4} [0-9]{2}:[0-9]{2}"
-                        maxlength="16" required aria-required="true">
                 </div>
 
                 <div class="dialog__row dialog__actions">

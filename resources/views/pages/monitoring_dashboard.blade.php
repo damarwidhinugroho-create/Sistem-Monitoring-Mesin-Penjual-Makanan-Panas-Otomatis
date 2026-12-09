@@ -11,11 +11,9 @@
         $renderedAt = $dashboard['rendered_at']->locale('id');
         $slotStatusLabels = [
             'aman' => 'Aman',
-            'kritis' => 'Kritis',
+            'rendah' => 'Rendah',
             'habis' => 'Habis',
         ];
-        $dailySales = $dashboard['sales']['chart']['day'];
-        $weeklySales = $dashboard['sales']['chart']['week'];
     @endphp
 
     <div
@@ -31,6 +29,14 @@
             </div>
         </div>
 
+        <x-alert
+            class="dashboard__temperature-alert"
+            message="Sensor suhu tidak mengirim data selama 3 menit. Nilai suhu akan disembunyikan sampai data terbaru diterima. Segera periksa sensor suhu."
+            data-temperature-alert
+            role="alert"
+            :hidden="!$dashboard['sales']['temperature']['is_stale']"
+        />
+
         <section
             class="dashboard__overview dashboard__overview--{{ $slotSummary['overview_status'] }}"
             aria-label="Ringkasan dashboard"
@@ -38,17 +44,23 @@
             <div class="stat-grid dashboard__summary" aria-label="Statistik ringkasan">
                 <x-kartu-ringkasan
                     label="Penjualan hari ini"
-                    :value="'Rp'.number_format($dashboard['sales']['today']['revenue'], 0, ',', '.')"
-                    :detail="$dashboard['sales']['today']['change_label'].' dibanding kemarin'"
-                    meta="Data simulasi"
+                    :value="$dashboard['sales']['today']['revenue'] !== null
+                        ? 'Rp'.number_format($dashboard['sales']['today']['revenue'], 0, ',', '.')
+                        : '—'"
+                    :detail="$dashboard['sales']['today']['change_label'] !== null
+                        ? $dashboard['sales']['today']['change_label'].' dibanding kemarin'
+                        : 'Data penjualan belum tersedia dari API.'"
                     icon-name="money"
                     class="dashboard__summary-card"
                 />
                 <x-kartu-ringkasan
                     label="Pesanan hari ini"
-                    :value="number_format($dashboard['sales']['today']['orders'], 0, ',', '.')"
-                    :detail="'Rata-rata Rp'.number_format($dashboard['sales']['today']['average_order'], 0, ',', '.')"
-                    meta="Data simulasi"
+                    :value="$dashboard['sales']['today']['orders'] !== null
+                        ? number_format($dashboard['sales']['today']['orders'], 0, ',', '.')
+                        : '—'"
+                    :detail="$dashboard['sales']['today']['average_order'] !== null
+                        ? 'Rata-rata Rp'.number_format($dashboard['sales']['today']['average_order'], 0, ',', '.')
+                        : 'Data pesanan belum tersedia dari API.'"
                     icon-name="receipt"
                     class="dashboard__summary-card"
                 />
@@ -67,11 +79,18 @@
                         ? number_format($dashboard['sales']['temperature']['value'], 1, ',', '.').' °C'
                         : '—'"
                     :detail="$dashboard['sales']['temperature']['status']"
-                    :meta="$dashboard['sales']['temperature']['device_id']"
+                    :meta="$dashboard['sales']['temperature']['device_id']
+                        ? $dashboard['sales']['temperature']['device_id']
+                            .($dashboard['sales']['temperature']['recorded_at']
+                                ? ' · '.$dashboard['sales']['temperature']['recorded_at']
+                                : '')
+                        : $dashboard['sales']['temperature']['recorded_at']"
                     icon-name="thermometer"
                     class="dashboard__summary-card"
                     data-temperature-reading
                     data-temperature-device-id="{{ $dashboard['sales']['temperature']['device_id'] }}"
+                    data-temperature-is-stale="{{ $dashboard['sales']['temperature']['is_stale'] ? 'true' : 'false' }}"
+                    data-temperature-last-reading="{{ $dashboard['sales']['temperature']['recorded_at'] }}"
                 />
             </div>
         </section>
@@ -79,58 +98,21 @@
         <section class="dashboard__split-grid dashboard__split-grid--charts" aria-label="Penjualan mingguan dan riwayat suhu mesin">
             <x-panel
                 title="Penjualan mingguan"
-                description="Pendapatan simulasi · bukan data transaksi aktual."
+                description="Data penjualan belum tersedia dari API."
                 class="dashboard__panel dashboard__panel--sales"
             >
-                <x-slot:actions>
-                    <div class="dashboard__filter">
-                        <span class="visually-hidden">Filter periode penjualan</span>
-                        <select
-                            aria-label="Filter periode penjualan simulasi"
-                            data-dashboard-chart-period
-                            data-chart-target="dashboard-sales-chart"
-                        >
-                            <option
-                                value="day"
-                                data-total="{{ $dailySales['total_label'] }}"
-                                data-change="{{ $dailySales['change_label'] }}"
-                                data-comparison="{{ $dailySales['comparison_label'] }}"
-                                selected
-                            >Per hari</option>
-                            <option
-                                value="week"
-                                data-total="{{ $weeklySales['total_label'] }}"
-                                data-change="{{ $weeklySales['change_label'] }}"
-                                data-comparison="{{ $weeklySales['comparison_label'] }}"
-                            >7 hari terakhir</option>
-                        </select>
-                    </div>
-                </x-slot:actions>
-
-                <div class="dashboard__sales-summary" aria-label="Ringkasan periode penjualan simulasi">
+                <div class="dashboard__sales-summary" aria-label="Ringkasan periode penjualan">
                     <div>
                         <span>Total periode</span>
-                        <strong data-dashboard-sales-total>{{ $dailySales['total_label'] }}</strong>
+                        <strong>—</strong>
                     </div>
                     <div>
-                        <span data-dashboard-sales-comparison>{{ $dailySales['comparison_label'] }}</span>
-                        <strong data-dashboard-sales-change>{{ $dailySales['change_label'] }}</strong>
+                        <span>Perubahan vs periode sebelumnya</span>
+                        <strong>—</strong>
                     </div>
                 </div>
-                <div class="chart-card__plot dashboard__sales-chart">
-                    <canvas
-                        id="dashboard-sales-chart"
-                        class="chart-card__canvas"
-                        data-chart-type="bar"
-                        data-chart-labels='@json($dailySales['labels'])'
-                        data-chart-values='@json($dailySales['values'])'
-                        data-chart-alt-labels='@json($weeklySales['labels'])'
-                        data-chart-alt-values='@json($weeklySales['values'])'
-                        data-chart-highlight-latest="true"
-                        data-chart-value-format="currency"
-                        aria-label="Grafik penjualan simulasi per jam"
-                        role="img"
-                    ></canvas>
+                <div class="dashboard__empty-state dashboard__chart-empty" role="status">
+                    <p>Data penjualan belum tersedia dari API.</p>
                 </div>
             </x-panel>
 
@@ -151,7 +133,7 @@
                         role="img"
                     ></canvas>
                 </div>
-                @if ($dashboard['sales']['temperature']['value'] === null)
+                @if ($dashboard['sales']['temperature']['recorded_at'] === null)
                     <p data-temperature-empty role="status">Belum ada pembacaan suhu dari perangkat IoT.</p>
                 @endif
             </x-panel>
@@ -246,8 +228,8 @@
                             Aman <strong>{{ $slotSummary['status_counts']['aman'] }}</strong>
                         </li>
                         <li>
-                            <span class="dashboard__legend-marker dashboard__legend-marker--kritis" aria-hidden="true"></span>
-                            Kritis <strong>{{ $slotSummary['status_counts']['kritis'] }}</strong>
+                            <span class="dashboard__legend-marker dashboard__legend-marker--rendah" aria-hidden="true"></span>
+                            Rendah <strong>{{ $slotSummary['status_counts']['rendah'] }}</strong>
                         </li>
                         <li>
                             <span class="dashboard__legend-marker dashboard__legend-marker--habis" aria-hidden="true"></span>

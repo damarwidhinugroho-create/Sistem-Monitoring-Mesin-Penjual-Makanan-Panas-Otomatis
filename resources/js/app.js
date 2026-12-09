@@ -189,6 +189,7 @@ if (temperatureRefresh) {
     const temperatureChart = temperatureCanvas ? charts.get(temperatureCanvas.id) : null;
     const refreshInterval = Number(temperatureRefresh.dataset.temperatureRefreshInterval);
     const dashboardClock = document.querySelector('[data-dashboard-clock]');
+    const temperatureAlert = temperatureRefresh.querySelector('[data-temperature-alert]');
     const fullDateFormatter = new Intl.DateTimeFormat('id-ID', {
         weekday: 'long',
         day: '2-digit',
@@ -199,15 +200,9 @@ if (temperatureRefresh) {
         hourCycle: 'h23',
         timeZone: 'Asia/Jakarta',
     });
-    const cardDateFormatter = new Intl.DateTimeFormat('id-ID', {
-        day: '2-digit',
-        month: 'short',
-        hour: '2-digit',
-        minute: '2-digit',
-        hourCycle: 'h23',
-        timeZone: 'Asia/Jakarta',
-    });
     let refreshInProgress = false;
+    let temperatureIsStale = temperatureCard?.dataset.temperatureIsStale === 'true';
+    let lastTemperatureRecordedAt = temperatureCard?.dataset.temperatureLastReading ?? '';
 
     const dateParts = (formatter, date) => Object.fromEntries(
         formatter.formatToParts(date).map(({ type, value }) => [type, value]),
@@ -216,33 +211,37 @@ if (temperatureRefresh) {
     const updateDashboardClock = () => {
         const now = new Date();
         const fullDate = dateParts(fullDateFormatter, now);
-        const cardDate = dateParts(cardDateFormatter, now);
 
         if (dashboardClock) {
             dashboardClock.dateTime = now.toISOString();
             dashboardClock.textContent = `Waktu saat ini ${fullDate.weekday}, ${fullDate.day} ${fullDate.month} ${fullDate.year} · ${fullDate.hour}.${fullDate.minute} WIB`;
         }
+    };
 
-        if (temperatureCard) {
-            const detail = temperatureCard.querySelector('.stat-card__detail');
-            let meta = detail?.querySelector('.stat-card__detail-meta');
+    const updateTemperatureMeta = () => {
+        if (!temperatureCard) {
+            return;
+        }
 
-            if (detail) {
-                if (!meta) {
-                    meta = document.createElement('span');
-                    meta.className = 'stat-card__detail-meta';
-                    detail.append(meta);
-                }
+        const detail = temperatureCard.querySelector('.stat-card__detail');
+        let meta = detail?.querySelector('.stat-card__detail-meta');
 
-                meta.textContent = [
-                    temperatureCard.dataset.temperatureDeviceId,
-                    `${cardDate.day} ${cardDate.month}, ${cardDate.hour}.${cardDate.minute} WIB`,
-                ].filter(Boolean).join(' · ');
+        if (detail) {
+            if (!meta) {
+                meta = document.createElement('span');
+                meta.className = 'stat-card__detail-meta';
+                detail.append(meta);
             }
+
+            meta.textContent = [
+                temperatureCard.dataset.temperatureDeviceId,
+                lastTemperatureRecordedAt || 'Belum ada data sensor',
+            ].filter(Boolean).join(' · ');
         }
     };
 
     updateDashboardClock();
+    updateTemperatureMeta();
     window.setInterval(updateDashboardClock, 1000);
 
     const refreshTemperature = async () => {
@@ -282,12 +281,20 @@ if (temperatureRefresh) {
                     status.textContent = temperature.status;
                 }
                 temperatureCard.dataset.temperatureDeviceId = temperature.device_id ?? '';
-                updateDashboardClock();
+                temperatureIsStale = temperature.is_stale === true;
+                lastTemperatureRecordedAt = temperature.recorded_at ?? '';
+                temperatureCard.dataset.temperatureIsStale = String(temperatureIsStale);
+                temperatureCard.dataset.temperatureLastReading = lastTemperatureRecordedAt;
+                updateTemperatureMeta();
             }
 
             const emptyMessage = temperatureRefresh.querySelector('[data-temperature-empty]');
             if (emptyMessage) {
-                emptyMessage.hidden = hasReading;
+                emptyMessage.hidden = Boolean(temperature.recorded_at);
+            }
+
+            if (temperatureAlert) {
+                temperatureAlert.hidden = !temperatureIsStale;
             }
 
             if (temperatureChart && Array.isArray(temperature.chart?.labels) && Array.isArray(temperature.chart?.values)) {
@@ -397,11 +404,10 @@ if (slotDialog) {
     const slotProduct = slotDialog.querySelector('[data-slot-product]');
     const slotPrice = slotDialog.querySelector('[data-slot-price]');
     const stockInput = slotDialog.querySelector('[name="stock"]');
-    const filledAtInput = slotDialog.querySelector('[name="filled_at"]');
 
     document.querySelectorAll('[data-open-slot]').forEach((button) => {
         button.addEventListener('click', () => {
-            if (!slotForm || !slotTitle || !slotId || !slotProduct || !slotPrice || !stockInput || !filledAtInput) {
+            if (!slotForm || !slotTitle || !slotId || !slotProduct || !slotPrice || !stockInput) {
                 return;
             }
 
@@ -412,7 +418,6 @@ if (slotDialog) {
             slotPrice.textContent = button.dataset.slotPrice;
             stockInput.value = button.dataset.slotStock;
             stockInput.max = button.dataset.slotCapacity;
-            filledAtInput.value = button.dataset.filledAt;
             slotDialog.showModal();
         });
     });
