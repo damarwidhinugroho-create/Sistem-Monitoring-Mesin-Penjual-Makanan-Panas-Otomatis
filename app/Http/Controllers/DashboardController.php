@@ -3,10 +3,19 @@
 namespace App\Http\Controllers;
 
 use App\Enums\StockStatus;
+use App\Models\TemperatureLog;
 use Illuminate\Contracts\View\View;
+use Illuminate\Http\JsonResponse;
 
 class DashboardController extends Controller
 {
+    public function temperature(): JsonResponse
+    {
+        return response()
+            ->json($this->temperatureData())
+            ->header('Cache-Control', 'no-store, private');
+    }
+
     public function index(ApiController $api): View
     {
         $machineData = $api->getMachineData();
@@ -55,12 +64,7 @@ class DashboardController extends Controller
         $yesterdayRevenue = 1150000;
         $todayRevenue = array_sum($todaySalesByHour);
         $orderCount = 38;
-        $temperature = 62.5;
-        $temperatureHistory = [
-            61.2, 62.8, 62.5, 62.1, 61.9, 62.3, 62.0, 62.1,
-            61.2, 63.0, 62.7, 62.8, 63.1, 63.9, 61.5, 63.3,
-            62.1, 63.0, 62.2, 63.4, 61.7, 62.2, 62.0, 64.5,
-        ];
+        $temperature = $this->temperatureData();
 
         $percentageChange = static fn (int $current, int $previous): float => $previous > 0
             ? round((($current - $previous) / $previous) * 100, 1)
@@ -72,11 +76,6 @@ class DashboardController extends Controller
         $weeklyTotal = array_sum($weeklySales);
         $weeklyChange = $percentageChange($weeklyTotal, array_sum($previousWeekSales));
         $today = now('Asia/Jakarta')->locale('id');
-        $currentHour = (int) $today->format('G');
-        $temperatureRange = $currentHour <= 12 ? range(0, 12) : range(13, 23);
-        $temperatureLabels = collect($temperatureRange)
-            ->map(fn (int $hour): string => sprintf('%02d:00', $hour))
-            ->all();
         $weekLabels = collect(range(6, 0))
             ->map(fn (int $daysAgo): string => $today->copy()->subDays($daysAgo)->translatedFormat('D'))
             ->all();
@@ -92,17 +91,7 @@ class DashboardController extends Controller
                         'orders' => $orderCount,
                         'average_order' => (int) round($todayRevenue / $orderCount),
                     ],
-                    'temperature' => [
-                        'value' => $temperature,
-                        'status' => $temperature >= 60 && $temperature <= 70 ? 'Normal' : 'Peringatan',
-                        'chart' => [
-                            'labels' => $temperatureLabels,
-                            'values' => array_map(
-                                fn (int $hour): float => $temperatureHistory[$hour],
-                                $temperatureRange,
-                            ),
-                        ],
-                    ],
+                    'temperature' => $temperature,
                     'chart' => [
                         'day' => [
                             'labels' => ['08.00', '10.00', '12.00', '14.00', '16.00', '18.00', '20.00'],
@@ -139,6 +128,57 @@ class DashboardController extends Controller
                 ],
             ],
         ]);
+    }
+
+    /**
+     * @return array{
+     *     value: float|null,
+     *     status: string,
+     *     device_id: string|null,
+     *     recorded_at: string|null,
+     *     chart: array{labels: array<int, string>, values: array<int, float|null>}
+     * }
+     */
+    private function temperatureData(): array
+    {
+        $latestTemperature = TemperatureLog::query()
+            ->latest('recorded_at')
+            ->first();
+        $now = now('Asia/Jakarta');
+        $chartStart = $now->copy()->startOfHour()->subHours(23);
+        $temperatureByHour = collect();
+
+        if ($latestTemperature !== null) {
+            $temperatureByHour = TemperatureLog::query()
+                ->where('device_id', $latestTemperature->device_id)
+                ->whereBetween('recorded_at', [$chartStart, $now])
+                ->selectRaw('SUBSTR(recorded_at, 1, 13) as hour_bucket, AVG(temperature) as average_temperature')
+                ->groupBy('hour_bucket')
+                ->get()
+                ->mapWithKeys(fn (object $row): array => [
+                    $row->hour_bucket => round((float) $row->average_temperature, 1),
+                ]);
+        }
+
+        $hours = collect(range(0, 23))
+            ->map(fn (int $hoursAgo) => $chartStart->copy()->addHours($hoursAgo));
+
+        return [
+            'value' => $latestTemperature?->temperature,
+            'status' => match ($latestTemperature?->status) {
+                'normal' => 'Normal',
+                'low' => 'Peringatan · Suhu rendah',
+                default => 'Belum ada data sensor',
+            },
+            'device_id' => $latestTemperature?->device_id,
+            'recorded_at' => $latestTemperature?->recorded_at?->copy()->locale('id')->translatedFormat('d M, H.i'),
+            'chart' => [
+                'labels' => $hours->map(fn ($hour): string => $hour->format('H:i'))->all(),
+                'values' => $hours
+                    ->map(fn ($hour): ?float => $temperatureByHour->get($hour->format('Y-m-d H')))
+                    ->all(),
+            ],
+        ];
     }
 
     private function slotStatus(int $stock): string

@@ -6,5 +6,15 @@ use Illuminate\Database\Eloquent\Model;
 
 class TemperatureLog extends Model
 {
-    protected $fillable = ['machine_id', 'temperature', 'recorded_at'];
+    protected $fillable = [
+        'device_id',
+        'temperature',
+        'status',
+        'recorded_at',
+    ];
+
+    protected $casts = [
+        'temperature' => 'float',
+        'recorded_at' => 'datetime',
+    ];
 }

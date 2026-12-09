@@ -18,11 +18,15 @@
         $weeklySales = $dashboard['sales']['chart']['week'];
     @endphp
 
-    <div class="dashboard__content">
+    <div
+        class="dashboard__content"
+        data-temperature-refresh-url="{{ route('dashboard.temperature') }}"
+        data-temperature-refresh-interval="5000"
+    >
         <div class="dashboard__toolbar">
-            <div class="dashboard__meta" aria-label="Waktu pemuatan halaman">
-                <time datetime="{{ $renderedAt->toIso8601String() }}">
-                    Halaman dimuat {{ $renderedAt->translatedFormat('l, d F Y · H.i') }} WIB
+            <div class="dashboard__meta" aria-label="Waktu saat ini">
+                <time datetime="{{ $renderedAt->toIso8601String() }}" data-dashboard-clock>
+                    Waktu saat ini {{ $renderedAt->translatedFormat('l, d F Y · H.i') }} WIB
                 </time>
             </div>
         </div>
@@ -59,11 +63,15 @@
                 />
                 <x-kartu-ringkasan
                     label="Suhu mesin"
-                    :value="number_format($dashboard['sales']['temperature']['value'], 1, ',', '.').' °C'"
+                    :value="$dashboard['sales']['temperature']['value'] !== null
+                        ? number_format($dashboard['sales']['temperature']['value'], 1, ',', '.').' °C'
+                        : '—'"
                     :detail="$dashboard['sales']['temperature']['status']"
-                    meta="Data simulasi"
+                    :meta="$dashboard['sales']['temperature']['device_id']"
                     icon-name="thermometer"
                     class="dashboard__summary-card"
+                    data-temperature-reading
+                    data-temperature-device-id="{{ $dashboard['sales']['temperature']['device_id'] }}"
                 />
             </div>
         </section>
@@ -127,8 +135,8 @@
             </x-panel>
 
             <x-panel
-                title="Data suhu VM - 24 jam terakhir"
-                description="Riwayat suhu per jam."
+                title="Suhu perangkat IoT · 24 jam terakhir"
+                description="Rata-rata pembacaan aktual dari perangkat per jam."
                 class="dashboard__panel dashboard__panel--temperature"
             >
                 <div class="chart-card__plot dashboard__temperature-chart">
@@ -139,10 +147,13 @@
                         data-chart-labels='@json($dashboard['sales']['temperature']['chart']['labels'])'
                         data-chart-values='@json($dashboard['sales']['temperature']['chart']['values'])'
                         data-chart-value-format="temperature"
-                        aria-label="Grafik riwayat suhu VM per jam pada rentang waktu yang sedang ditampilkan, dalam derajat Celsius"
+                        aria-label="Grafik rata-rata suhu perangkat IoT per jam selama 24 jam terakhir, dalam derajat Celsius"
                         role="img"
                     ></canvas>
                 </div>
+                @if ($dashboard['sales']['temperature']['value'] === null)
+                    <p data-temperature-empty role="status">Belum ada pembacaan suhu dari perangkat IoT.</p>
+                @endif
             </x-panel>
         </section>
 

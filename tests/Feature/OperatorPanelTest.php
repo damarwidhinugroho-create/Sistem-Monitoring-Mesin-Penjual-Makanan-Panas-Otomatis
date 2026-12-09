@@ -4,6 +4,8 @@ namespace Tests\Feature;
 
 use App\Http\Controllers\ApiController;
 use App\Enums\StockStatus;
+use App\Models\TemperatureLog;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
@@ -12,6 +14,8 @@ use Tests\TestCase;
 
 class OperatorPanelTest extends TestCase
 {
+    use RefreshDatabase;
+
     public function test_operator_login_authenticates_the_demo_operator(): void
     {
         $this->fakeInventoryApi();
@@ -126,7 +130,7 @@ class OperatorPanelTest extends TestCase
         $this->get('/alerts')->assertOk()->assertSee('History Alert')->assertSee('Online')->assertSee('pageMotion-', false);
     }
 
-    public function test_dashboard_temperature_chart_switches_between_day_halves(): void
+    public function test_dashboard_displays_latest_sensor_reading_and_hourly_temperature_averages(): void
     {
         $this->fakeInventoryApi();
         $this->post('/login', [
@@ -135,29 +139,83 @@ class OperatorPanelTest extends TestCase
         ]);
 
         try {
-            foreach ([
-                ['2026-11-25 08:00:00', range(0, 12)],
-                ['2026-11-25 20:00:00', range(13, 23)],
-            ] as [$currentTime, $expectedHours]) {
-                Carbon::setTestNow(Carbon::parse($currentTime, 'Asia/Jakarta'));
-                $response = $this->get('/dashboard')->assertOk();
-                $response->assertSee('Data suhu VM - 12 jam terakhir')
-                    ->assertSee('data-chart-type="line"', false)
-                    ->assertSee('Riwayat suhu per jam · Data simulasi.');
+            Carbon::setTestNow(Carbon::parse('2026-11-25 08:00:00', 'Asia/Jakarta'));
+            $this->get('/dashboard')
+                ->assertOk()
+                ->assertSee('Belum ada pembacaan suhu dari perangkat IoT.')
+                ->assertSee('Belum ada data sensor')
+                ->assertSee('data-dashboard-clock', false)
+                ->assertSee('Waktu saat ini')
+                ->assertSee('data-temperature-refresh-interval="5000"', false);
 
-                preg_match('/<canvas\b(?=[^>]*\bid="dashboard-temperature-chart")([^>]*)>/s', $response->getContent(), $canvas);
-                $this->assertNotEmpty($canvas, 'Dashboard should render its temperature chart canvas.');
+            TemperatureLog::create([
+                'device_id' => 'esp32-test',
+                'temperature' => 80.0,
+                'status' => 'normal',
+                'recorded_at' => Carbon::parse('2026-11-24 08:59:00', 'Asia/Jakarta'),
+            ]);
+            TemperatureLog::create([
+                'device_id' => 'esp32-test',
+                'temperature' => 31.2,
+                'status' => 'low',
+                'recorded_at' => Carbon::parse('2026-11-25 07:10:00', 'Asia/Jakarta'),
+            ]);
+            TemperatureLog::create([
+                'device_id' => 'esp32-test',
+                'temperature' => 32.8,
+                'status' => 'low',
+                'recorded_at' => Carbon::parse('2026-11-25 07:50:00', 'Asia/Jakarta'),
+            ]);
+            TemperatureLog::create([
+                'device_id' => 'esp32-test',
+                'temperature' => 29.5,
+                'status' => 'normal',
+                'recorded_at' => Carbon::parse('2026-11-25 08:00:00', 'Asia/Jakarta'),
+            ]);
+            TemperatureLog::create([
+                'device_id' => 'esp32-other',
+                'temperature' => 100.0,
+                'status' => 'normal',
+                'recorded_at' => Carbon::parse('2026-11-25 07:30:00', 'Asia/Jakarta'),
+            ]);
 
-                preg_match("/data-chart-labels='([^']+)'/", $canvas[1], $labelAttribute);
-                preg_match("/data-chart-values='([^']+)'/", $canvas[1], $valueAttribute);
-                $labels = json_decode(html_entity_decode($labelAttribute[1], ENT_QUOTES), true);
-                $values = json_decode(html_entity_decode($valueAttribute[1], ENT_QUOTES), true);
-                $expectedLabels = array_map(fn (int $hour): string => sprintf('%02d:00', $hour), $expectedHours);
+            $response = $this->get('/dashboard')->assertOk();
+            $response->assertSee('29,5 °C')
+                ->assertSee('esp32-test')
+                ->assertSee('Suhu perangkat IoT · 24 jam terakhir')
+                ->assertDontSee('Belum ada pembacaan suhu dari perangkat IoT.');
 
-                $this->assertSame($expectedLabels, $labels);
-                $this->assertCount(count($expectedHours), $values);
-                $this->assertTrue(collect($values)->every(fn (float $value): bool => $value >= 50 && $value <= 70));
-            }
+            preg_match('/<canvas\b(?=[^>]*\bid="dashboard-temperature-chart")([^>]*)>/s', $response->getContent(), $canvas);
+            $this->assertNotEmpty($canvas, 'Dashboard should render its temperature chart canvas.');
+
+            preg_match("/data-chart-labels='([^']+)'/", $canvas[1], $labelAttribute);
+            preg_match("/data-chart-values='([^']+)'/", $canvas[1], $valueAttribute);
+            $labels = json_decode(html_entity_decode($labelAttribute[1], ENT_QUOTES), true);
+            $values = json_decode(html_entity_decode($valueAttribute[1], ENT_QUOTES), true);
+
+            $this->assertCount(24, $labels);
+            $this->assertCount(24, $values);
+            $this->assertSame('08:00', $labels[23]);
+            $this->assertEquals(32.0, $values[22]);
+            $this->assertEquals(29.5, $values[23]);
+
+            Carbon::setTestNow(Carbon::parse('2026-11-25 08:05:00', 'Asia/Jakarta'));
+            TemperatureLog::create([
+                'device_id' => 'esp32-test',
+                'temperature' => 30.1,
+                'status' => 'normal',
+                'recorded_at' => Carbon::parse('2026-11-25 08:05:00', 'Asia/Jakarta'),
+            ]);
+
+            $this->getJson('/dashboard/temperature')
+                ->assertOk()
+                ->assertHeader('Cache-Control', 'no-store, private')
+                ->assertJsonPath('value', 30.1)
+                ->assertJsonPath('status', 'Normal')
+                ->assertJsonPath('device_id', 'esp32-test')
+                ->assertJsonPath('chart.values.23', 29.8)
+                ->assertJsonCount(24, 'chart.labels')
+                ->assertJsonCount(24, 'chart.values');
         } finally {
             Carbon::setTestNow();
         }
