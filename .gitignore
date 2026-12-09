@@ -24,3 +24,4 @@ Homestead.yaml
 Thumbs.db
 firmware/.pio/
 firmware/.vscode/.browse.VC.db*
+firmware/.vscode/
