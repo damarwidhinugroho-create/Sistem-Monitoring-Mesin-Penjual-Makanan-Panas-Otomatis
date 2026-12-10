@@ -2,16 +2,20 @@
 
 namespace Tests\Feature;
 
-use App\Http\Controllers\ApiController;
 use App\Enums\StockStatus;
+use App\Http\Controllers\ApiController;
+use App\Models\TemperatureLog;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
-use Illuminate\Support\Carbon;
 use Tests\TestCase;
 
 class OperatorPanelTest extends TestCase
 {
+    use RefreshDatabase;
+
     public function test_operator_login_authenticates_the_demo_operator(): void
     {
         $this->fakeInventoryApi();
@@ -118,15 +122,20 @@ class OperatorPanelTest extends TestCase
             ->assertSee('History Alert')
             ->assertSee('data-export-empty-note', false);
 
-        $this->get('/sales?period=jam')->assertOk()->assertSee('Rp. 120.000')->assertSee('Online')->assertSee('pageMotion-', false);
-        $this->get('/sales?period=hari')->assertOk()->assertSee('Senin')->assertSee('Online');
-        $this->get('/sales?period=minggu')->assertOk()->assertSee('Minggu 1')->assertSee('Online');
+        foreach (['jam', 'hari', 'minggu'] as $period) {
+            $this->get('/sales?period='.$period)
+                ->assertOk()
+                ->assertSee('Data tidak ada/belum tersedia.')
+                ->assertDontSee('Rp. 120.000')
+                ->assertDontSee('Mie Tarempa')
+                ->assertSee('Online');
+        }
         $this->get('/temperature')->assertNotFound();
         $this->get('/machine')->assertOk()->assertSee('VM - 001')->assertSee('Online')->assertSee('pageMotion-', false);
         $this->get('/alerts')->assertOk()->assertSee('History Alert')->assertSee('Online')->assertSee('pageMotion-', false);
     }
 
-    public function test_dashboard_temperature_chart_switches_between_day_halves(): void
+    public function test_dashboard_displays_latest_sensor_reading_and_hourly_temperature_averages(): void
     {
         $this->fakeInventoryApi();
         $this->post('/login', [
@@ -135,32 +144,123 @@ class OperatorPanelTest extends TestCase
         ]);
 
         try {
-            foreach ([
-                ['2026-11-25 08:00:00', range(0, 12)],
-                ['2026-11-25 20:00:00', range(13, 23)],
-            ] as [$currentTime, $expectedHours]) {
-                Carbon::setTestNow(Carbon::parse($currentTime, 'Asia/Jakarta'));
-                $response = $this->get('/dashboard')->assertOk();
-                $response->assertSee('Data suhu VM - 12 jam terakhir')
-                    ->assertSee('data-chart-type="line"', false)
-                    ->assertSee('Riwayat suhu per jam · Data simulasi.');
+            Carbon::setTestNow(Carbon::parse('2026-11-25 08:00:00', 'Asia/Jakarta'));
+            $recordedAt = fn (string $dateTime): Carbon => Carbon::parse($dateTime, 'Asia/Jakarta')->utc();
+            $this->get('/dashboard')
+                ->assertOk()
+                ->assertSee('Data tidak ada/belum tersedia.')
+                ->assertDontSee('Data simulasi')
+                ->assertDontSee('Rp1.250.000')
+                ->assertSee('Belum ada pembacaan suhu dari perangkat IoT.')
+                ->assertSee('Belum ada data sensor')
+                ->assertSee('data-dashboard-clock', false)
+                ->assertSee('Waktu saat ini')
+                ->assertSee('data-temperature-refresh-interval="5000"', false);
 
-                preg_match('/<canvas\b(?=[^>]*\bid="dashboard-temperature-chart")([^>]*)>/s', $response->getContent(), $canvas);
-                $this->assertNotEmpty($canvas, 'Dashboard should render its temperature chart canvas.');
+            TemperatureLog::create([
+                'device_id' => 'esp32-test',
+                'temperature' => 80.0,
+                'status' => 'normal',
+                'recorded_at' => $recordedAt('2026-11-24 08:59:00'),
+            ]);
+            TemperatureLog::create([
+                'device_id' => 'esp32-test',
+                'temperature' => 31.2,
+                'status' => 'low',
+                'recorded_at' => $recordedAt('2026-11-25 07:10:00'),
+            ]);
+            TemperatureLog::create([
+                'device_id' => 'esp32-test',
+                'temperature' => 32.8,
+                'status' => 'low',
+                'recorded_at' => $recordedAt('2026-11-25 07:50:00'),
+            ]);
+            TemperatureLog::create([
+                'device_id' => 'esp32-test',
+                'temperature' => 29.5,
+                'status' => 'normal',
+                'recorded_at' => $recordedAt('2026-11-25 08:00:00'),
+            ]);
+            TemperatureLog::create([
+                'device_id' => 'esp32-other',
+                'temperature' => 100.0,
+                'status' => 'normal',
+                'recorded_at' => $recordedAt('2026-11-25 07:30:00'),
+            ]);
 
-                preg_match("/data-chart-labels='([^']+)'/", $canvas[1], $labelAttribute);
-                preg_match("/data-chart-values='([^']+)'/", $canvas[1], $valueAttribute);
-                $labels = json_decode(html_entity_decode($labelAttribute[1], ENT_QUOTES), true);
-                $values = json_decode(html_entity_decode($valueAttribute[1], ENT_QUOTES), true);
-                $expectedLabels = array_map(fn (int $hour): string => sprintf('%02d:00', $hour), $expectedHours);
+            $response = $this->get('/dashboard')->assertOk();
+            $response->assertSee('29,5 °C')
+                ->assertSee('esp32-test')
+                ->assertSee('data-temperature-last-reading="25 Nov, 08.00 WIB"', false)
+                ->assertSee('Suhu perangkat IoT · 24 jam terakhir')
+                ->assertDontSee('Belum ada pembacaan suhu dari perangkat IoT.');
 
-                $this->assertSame($expectedLabels, $labels);
-                $this->assertCount(count($expectedHours), $values);
-                $this->assertTrue(collect($values)->every(fn (float $value): bool => $value >= 50 && $value <= 70));
-            }
+            preg_match('/<canvas\b(?=[^>]*\bid="dashboard-temperature-chart")([^>]*)>/s', $response->getContent(), $canvas);
+            $this->assertNotEmpty($canvas, 'Dashboard should render its temperature chart canvas.');
+
+            preg_match("/data-chart-labels='([^']+)'/", $canvas[1], $labelAttribute);
+            preg_match("/data-chart-values='([^']+)'/", $canvas[1], $valueAttribute);
+            $labels = json_decode(html_entity_decode($labelAttribute[1], ENT_QUOTES), true);
+            $values = json_decode(html_entity_decode($valueAttribute[1], ENT_QUOTES), true);
+
+            $this->assertCount(24, $labels);
+            $this->assertCount(24, $values);
+            $this->assertSame('08:00', $labels[23]);
+            $this->assertEquals(32.0, $values[22]);
+            $this->assertEquals(29.5, $values[23]);
+
+            Carbon::setTestNow(Carbon::parse('2026-11-25 08:05:00', 'Asia/Jakarta'));
+            TemperatureLog::create([
+                'device_id' => 'esp32-test',
+                'temperature' => 30.1,
+                'status' => 'normal',
+                'recorded_at' => $recordedAt('2026-11-25 08:05:00'),
+            ]);
+
+            $this->getJson('/dashboard/temperature')
+                ->assertOk()
+                ->assertHeader('Cache-Control', 'no-store, private')
+                ->assertJsonPath('value', 30.1)
+                ->assertJsonPath('status', 'Normal')
+                ->assertJsonPath('is_stale', false)
+                ->assertJsonPath('device_id', 'esp32-test')
+                ->assertJsonPath('recorded_at', '25 Nov, 08.05 WIB')
+                ->assertJsonPath('chart.values.23', 29.8)
+                ->assertJsonCount(24, 'chart.labels')
+                ->assertJsonCount(24, 'chart.values');
+
+            Carbon::setTestNow(Carbon::parse('2026-11-25 08:08:00', 'Asia/Jakarta'));
+            $this->getJson('/dashboard/temperature')
+                ->assertOk()
+                ->assertJsonPath('value', null)
+                ->assertJsonPath('status', 'Sensor tidak mengirim data selama 3 menit')
+                ->assertJsonPath('is_stale', true)
+                ->assertJsonPath('recorded_at', '25 Nov, 08.05 WIB');
+
+            $this->get('/dashboard')
+                ->assertOk()
+                ->assertSee('data-temperature-is-stale="true"', false)
+                ->assertSee('data-temperature-last-reading="25 Nov, 08.05 WIB"', false)
+                ->assertSee('data-temperature-alert', false);
         } finally {
             Carbon::setTestNow();
         }
+    }
+
+    public function test_sales_page_shows_empty_api_states_instead_of_simulated_sales_data(): void
+    {
+        $this->fakeInventoryApi();
+        $this->post('/login', [
+            'username' => 'Budi',
+            'password' => 'budi123',
+        ]);
+
+        $this->get('/sales?period=jam')
+            ->assertOk()
+            ->assertSee('Data tidak ada/belum tersedia.')
+            ->assertSee('Data tidak ada/belum tersedia.')
+            ->assertDontSee('Rp. 120.000')
+            ->assertDontSee('Mie Tarempa');
     }
 
     public function test_dashboard_overview_warns_when_stock_is_below_three(): void
@@ -416,6 +516,40 @@ class OperatorPanelTest extends TestCase
         Http::assertSent(fn (Request $request): bool => $request->url() === $url);
     }
 
+    public function test_api_controller_appends_inventory_to_vending_base_url(): void
+    {
+        $baseUrl = 'https://vending.example.test/api/v1';
+        config(['app.api_vending_url' => $baseUrl]);
+        Http::fake(['*' => Http::response(['data' => []], 200)]);
+
+        app(ApiController::class)->getInventory();
+
+        Http::assertSent(fn (Request $request): bool => $request->url() === $baseUrl.'/inventory');
+    }
+
+    public function test_dashboard_opens_when_vending_url_is_the_api_base_url(): void
+    {
+        config(['app.api_vending_url' => 'https://vending.example.test/api/v1']);
+        Http::fake([
+            '*' => Http::response([
+                'data' => [
+                    [
+                        'machine_id' => ApiController::MACHINE_ID,
+                        'status' => 'ONLINE',
+                        'quantity' => 8,
+                    ],
+                ],
+            ], 200),
+        ]);
+
+        $this->post('/login', [
+            'username' => 'Budi',
+            'password' => 'budi123',
+        ]);
+
+        $this->get('/dashboard')->assertOk()->assertSee('Dashboard');
+    }
+
     public function test_sales_period_must_be_one_of_the_supported_values(): void
     {
         $this->post('/login', [
@@ -435,32 +569,48 @@ class OperatorPanelTest extends TestCase
             'password' => 'budi123',
         ]);
 
-        $this->patch('/inventory/slots/A1', [
-            'stock' => 7,
-            'filled_at' => '10/09/2026 09:00',
-        ])->assertRedirect('/inventory')
-            ->assertSessionHas('operator.slot_updates.A1.stock', 7)
-            ->assertSessionHas('operator.slot_updates.A1.filled_at', '10/09/2026 09:00')
-            ->assertSessionMissing('operator.slot_updates.A1.product')
-            ->assertSessionMissing('operator.slot_updates.A1.price');
+        Carbon::setTestNow(Carbon::parse('2026-09-10 09:00:00', 'Asia/Jakarta'));
 
-        $this->get('/inventory')->assertOk()->assertSee('7/10');
+        try {
+            $this->patch('/inventory/slots/A1', [
+                'stock' => 7,
+            ])->assertRedirect('/inventory')
+                ->assertSessionHas('operator.slot_updates.A1.stock', 7)
+                ->assertSessionHas('operator.slot_updates.A1.filled_at', '10/09/2026 09:00')
+                ->assertSessionMissing('operator.slot_updates.A1.product')
+                ->assertSessionMissing('operator.slot_updates.A1.price');
+
+            $this->get('/inventory')
+                ->assertOk()
+                ->assertSee('7/10')
+                ->assertSee('10/09/2026 09:00')
+                ->assertDontSee('name="filled_at"', false);
+            $this->get('/dashboard')
+                ->assertOk()
+                ->assertSee('title="Slot A1 · Mie Tarempa Original · 7 porsi · Aman"', false);
+        } finally {
+            Carbon::setTestNow();
+        }
     }
 
-    public function test_slot_refill_date_must_use_day_month_year_and_24_hour_time(): void
+    public function test_inventory_summary_uses_current_empty_slot_count_and_does_not_invent_expiry_data(): void
     {
         $this->fakeInventoryApi();
-
         $this->post('/login', [
             'username' => 'Budi',
             'password' => 'budi123',
         ]);
 
-        $this->patchJson('/inventory/slots/A1', [
-            'stock' => 7,
-            'filled_at' => '10 Sep 2026 09.00',
-        ])->assertUnprocessable()
-            ->assertJsonValidationErrors('filled_at');
+        $this->patch('/inventory/slots/A1', [
+            'stock' => 0,
+        ])->assertRedirect('/inventory');
+
+        $this->get('/inventory')
+            ->assertOk()
+            ->assertSee('1 Slot')
+            ->assertSee('Data kedaluwarsa belum tersedia dari API.')
+            ->assertDontSee('12 Slot')
+            ->assertDontSee('3 Slot');
     }
 
     private function fakeInventoryApi(): void

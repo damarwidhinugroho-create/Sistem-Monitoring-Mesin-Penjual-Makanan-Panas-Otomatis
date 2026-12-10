@@ -2,9 +2,763 @@
 
 namespace App\Models;
 
+use App\Enums\SalesPeriod;
+use Carbon\Exceptions\InvalidFormatException;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\Response;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
+use RuntimeException;
+use UnexpectedValueException;
 
 class Sale extends Model
 {
+    private const MACHINE_ID = 3;
+
+    private const TOKEN_CACHE_KEY = 'vending.sales.token';
+
     protected $fillable = ['machine_id', 'product_id', 'amount', 'payment_method', 'sold_at'];
+
+    public static function fetchSalesData(SalesPeriod $period, ?string $orderCode = null): array
+    {
+        return self::fetchSalesDataForPeriods([$period], $orderCode)[$period->value];
+    }
+
+    public static function fetchDashboardHourlySales(): array
+    {
+        try {
+            $orders = self::fetchOrders(null);
+            $orders = self::filterByMachine($orders);
+            $orders = self::filterByCompletedStatus($orders);
+            $normalizedOrders = array_values(array_map(
+                fn (array $order): array => self::normalizeOrder($order),
+                $orders
+            ));
+            $now = Carbon::now()->timezone('Asia/Jakarta');
+            $from = $now->copy()->subHours(24);
+            $orders24Hours = array_values(array_filter(
+                $normalizedOrders,
+                fn (array $order): bool => $order['created_at_carbon'] !== null
+                    && $order['created_at_carbon']->greaterThanOrEqualTo($from)
+                    && $order['created_at_carbon']->lessThanOrEqualTo($now)
+            ));
+            $chart = self::buildChart($normalizedOrders, SalesPeriod::Jam);
+            $chartValues = data_get($chart, 'values', []);
+            $currentHourRevenue = $chartValues === [] ? null : $chartValues[array_key_last($chartValues)];
+
+            return [
+                'metrics' => [
+                    'transaction_count' => count($orders24Hours),
+                ],
+                'chart' => $chart,
+                'hour' => [
+                    'revenue' => $currentHourRevenue,
+                    'total_revenue' => array_sum($chartValues),
+                ],
+            ];
+        } catch (ConnectionException) {
+            return self::emptyDashboardHourlySales();
+        } catch (RuntimeException|UnexpectedValueException) {
+            return self::emptyDashboardHourlySales();
+        }
+    }
+
+    public static function fetchSalesDataForPeriods(array $periods, ?string $orderCode = null): array
+    {
+        try {
+            $orders = self::fetchOrders($orderCode);
+            $orders = self::filterByMachine($orders);
+            $orders = self::filterByCompletedStatus($orders);
+
+            $periodData = [];
+
+            foreach ($periods as $period) {
+                if (! $period instanceof SalesPeriod) {
+                    continue;
+                }
+
+                $periodData[$period->value] = self::buildSalesData(
+                    self::filterByPeriod($orders, $period),
+                    $period
+                );
+            }
+
+            return $periodData;
+        } catch (ConnectionException) {
+            return self::emptyPeriodData($periods, 'Tidak dapat terhubung ke API Vending.');
+        } catch (RuntimeException|UnexpectedValueException $exception) {
+            return self::emptyPeriodData($periods, $exception->getMessage());
+        }
+    }
+
+    private static function fetchOrders(?string $orderCode): array
+    {
+        $token = self::authenticate();
+        $response = self::ordersRequest($token, $orderCode);
+
+        if ($response->status() === 401) {
+            Cache::forget(self::TOKEN_CACHE_KEY);
+            $token = self::authenticate(true);
+            $response = self::ordersRequest($token, $orderCode);
+        }
+
+        if (! $response->successful()) {
+            throw new RuntimeException('Gagal mengambil data order dari API Vending.');
+        }
+
+        return self::extractOrders($response->json());
+    }
+
+    private static function authenticate(bool $forceLogin = false): string
+    {
+        if (! $forceLogin) {
+            $cachedToken = Cache::get(self::TOKEN_CACHE_KEY);
+
+            if (is_string($cachedToken) && trim($cachedToken) !== '') {
+                return $cachedToken;
+            }
+        }
+
+        $email = config('app.api_vending_email');
+        $password = config('app.api_vending_password');
+
+        if (! is_string($email) || trim($email) === '' || ! is_string($password) || trim($password) === '') {
+            throw new RuntimeException('Konfigurasi API Vending belum lengkap. Isi API_VENDING_EMAIL dan API_VENDING_PASSWORD pada file .env.');
+        }
+
+        $apiUrl = self::apiUrl();
+        $response = Http::acceptJson()
+            ->timeout(20)
+            ->post(rtrim($apiUrl, '/').'/auth/login', [
+                'email' => $email,
+                'password' => $password,
+            ]);
+
+        if (! $response->successful()) {
+            throw new RuntimeException('Gagal login ke API Vending. Periksa API_VENDING_EMAIL dan API_VENDING_PASSWORD.');
+        }
+
+        $payload = $response->json();
+        $token = data_get($payload, 'data.token')
+            ?? data_get($payload, 'data.access_token')
+            ?? data_get($payload, 'token')
+            ?? data_get($payload, 'access_token');
+
+        if (! is_string($token) || trim($token) === '') {
+            throw new UnexpectedValueException('Respons login API Vending tidak memuat token.');
+        }
+
+        Cache::put(self::TOKEN_CACHE_KEY, $token, now()->addMinutes(55));
+
+        return $token;
+    }
+
+    private static function ordersRequest(string $token, ?string $orderCode): Response
+    {
+        $query = [
+            'machine_id' => self::MACHINE_ID,
+            'status' => 'completed',
+        ];
+
+        if (is_string($orderCode) && trim($orderCode) !== '') {
+            $query['order_code'] = $orderCode;
+        }
+
+        return Http::acceptJson()
+            ->withToken($token)
+            ->timeout(20)
+            ->get(rtrim(self::apiUrl(), '/').'/orders', $query);
+    }
+
+    private static function apiUrl(): string
+    {
+        $apiUrl = config('app.api_vending_url');
+
+        if (! is_string($apiUrl) || trim($apiUrl) === '') {
+            throw new RuntimeException('API_VENDING_URL belum diatur pada file .env.');
+        }
+
+        return rtrim($apiUrl, '/');
+    }
+
+    private static function extractOrders(mixed $payload): array
+    {
+        if (! is_array($payload)) {
+            throw new UnexpectedValueException('Respons API order harus berbentuk JSON object atau array.');
+        }
+
+        $candidates = [
+            data_get($payload, 'data.orders'),
+            data_get($payload, 'orders'),
+            data_get($payload, 'data.data'),
+            data_get($payload, 'data'),
+            $payload,
+        ];
+
+        foreach ($candidates as $candidate) {
+            if (! is_array($candidate)) {
+                continue;
+            }
+
+            if (array_is_list($candidate)) {
+                return array_values(array_filter($candidate, fn (mixed $row): bool => is_array($row)));
+            }
+
+            if (self::looksLikeOrder($candidate)) {
+                return [$candidate];
+            }
+        }
+
+        return [];
+    }
+
+    private static function looksLikeOrder(array $row): bool
+    {
+        return array_key_exists('id', $row)
+            || array_key_exists('order_code', $row)
+            || array_key_exists('machine_id', $row)
+            || array_key_exists('total_amount', $row)
+            || array_key_exists('order_items', $row)
+            || array_key_exists('items', $row);
+    }
+
+    private static function filterByMachine(array $orders): array
+    {
+        return array_values(array_filter($orders, function (array $order): bool {
+            $machineId = data_get($order, 'machine_id') ?? data_get($order, 'machine.id');
+
+            return is_numeric($machineId) && (int) $machineId === self::MACHINE_ID;
+        }));
+    }
+
+    private static function filterByCompletedStatus(array $orders): array
+    {
+        return array_values(array_filter($orders, function (array $order): bool {
+            $status = data_get($order, 'status') ?? data_get($order, 'order_status');
+
+            return is_string($status)
+                && strtolower(trim($status)) === 'completed';
+        }));
+    }
+
+    private static function filterByPeriod(array $orders, SalesPeriod $period): array
+    {
+        $window = self::chartWindow($period);
+        $from = $window[0]['start'];
+        $to = $window[4]['end'];
+
+        return array_values(array_filter($orders, function (array $order) use ($from, $to): bool {
+            $createdAt = self::orderChartDate($order);
+
+            return $createdAt !== null
+                && $createdAt->greaterThanOrEqualTo($from)
+                && $createdAt->lessThanOrEqualTo($to);
+        }));
+    }
+
+    private static function buildSalesData(array $orders, SalesPeriod $period): array
+    {
+        $normalizedOrders = array_values(array_map(
+            fn (array $order): array => self::normalizeOrder($order),
+            $orders
+        ));
+
+        $transactionCount = $normalizedOrders === [] ? null : count($normalizedOrders);
+        $totalRevenue = self::sumAmounts($normalizedOrders, 'total_amount');
+        $soldQuantity = 0.0;
+        $wastedQuantity = 0.0;
+        $wasteKnown = false;
+
+        foreach ($normalizedOrders as $order) {
+            foreach ($order['items'] as $item) {
+                if ($item['qty'] !== null) {
+                    $soldQuantity += $item['qty'];
+                }
+
+                if ($item['wasted_qty'] !== null) {
+                    $wastedQuantity += $item['wasted_qty'];
+                    $wasteKnown = true;
+                }
+            }
+        }
+
+        $wastePercentage = $wasteKnown && $soldQuantity > 0
+            ? ($wastedQuantity / $soldQuantity) * 100
+            : null;
+
+        return [
+            'period' => $period,
+            'error' => null,
+            'metrics' => [
+                'transaction_count' => $transactionCount,
+                'total_revenue' => $totalRevenue,
+                'waste_percentage' => $wastePercentage,
+            ],
+            'chart' => self::buildChart($normalizedOrders, $period),
+            'product_performance' => self::buildProductPerformance($normalizedOrders),
+            'transactions' => self::buildTransactions($normalizedOrders),
+        ];
+    }
+
+    private static function normalizeOrder(array $order): array
+    {
+        $items = array_values(array_map(
+            fn (array $item): array => self::normalizeItem($item),
+            self::extractRowsFromValue(data_get($order, 'order_items'))
+                ?: self::extractRowsFromValue(data_get($order, 'items'))
+                ?: self::extractRowsFromValue(data_get($order, 'products'))
+        ));
+
+        $itemSubtotal = 0.0;
+
+        foreach ($items as $item) {
+            if ($item['subtotal'] !== null) {
+                $itemSubtotal += $item['subtotal'];
+            }
+        }
+
+        $payments = self::normalizePayments($order);
+        $successfulPaymentAmount = 0.0;
+        $paymentChartDate = null;
+
+        foreach ($payments as $payment) {
+            if (! $payment['is_successful']) {
+                continue;
+            }
+
+            if ($payment['amount'] !== null) {
+                $successfulPaymentAmount += $payment['amount'];
+            }
+
+            if ($paymentChartDate === null && $payment['created_at_carbon'] !== null) {
+                $paymentChartDate = $payment['created_at_carbon'];
+            }
+        }
+
+        $orderTotal = self::numeric(
+            data_get($order, 'total_amount')
+                ?? data_get($order, 'total')
+                ?? data_get($order, 'total_price')
+        );
+
+        $revenueAmount = $orderTotal
+            ?? ($successfulPaymentAmount > 0 ? $successfulPaymentAmount : null)
+            ?? ($itemSubtotal > 0 ? $itemSubtotal : null);
+        $refundAmount = self::refundAmount($order);
+
+        if ($revenueAmount !== null) {
+            $revenueAmount = max(0.0, $revenueAmount - $refundAmount);
+        }
+
+        $orderChartDate = self::orderChartDate($order);
+
+        return [
+            'id' => data_get($order, 'id'),
+            'order_code' => data_get($order, 'order_code'),
+            'machine_id' => data_get($order, 'machine_id') ?? data_get($order, 'machine.id'),
+            'status' => data_get($order, 'status') ?? data_get($order, 'order_status'),
+            'total_amount' => $revenueAmount,
+            'created_at' => data_get($order, 'created_at'),
+            'created_at_carbon' => $orderChartDate ?? $paymentChartDate,
+            'items' => $items,
+            'payments' => $payments,
+        ];
+    }
+
+    private static function normalizeItem(array $item): array
+    {
+        $qty = self::numeric(data_get($item, 'qty') ?? data_get($item, 'quantity'));
+        $unitPrice = self::numeric(
+            data_get($item, 'unit_price')
+                ?? data_get($item, 'price')
+                ?? data_get($item, 'product.price')
+        );
+        $subtotal = self::numeric(
+            data_get($item, 'subtotal')
+                ?? data_get($item, 'total')
+                ?? data_get($item, 'total_price')
+        );
+
+        if ($subtotal === null && $qty !== null && $unitPrice !== null) {
+            $subtotal = $qty * $unitPrice;
+        }
+
+        return [
+            'product_id' => data_get($item, 'product_id') ?? data_get($item, 'product.id'),
+            'product_name' => data_get($item, 'product.name')
+                ?? data_get($item, 'product_name')
+                ?? data_get($item, 'name')
+                ?? data_get($item, 'product.product_name'),
+            'slot_id' => data_get($item, 'slot_id') ?? data_get($item, 'slot.id'),
+            'qty' => $qty,
+            'unit_price' => $unitPrice,
+            'subtotal' => $subtotal,
+            'wasted_qty' => self::numeric(
+                data_get($item, 'wasted_qty')
+                    ?? data_get($item, 'waste_qty')
+                    ?? data_get($item, 'discarded_qty')
+            ),
+        ];
+    }
+
+    private static function normalizePayments(array $order): array
+    {
+        $payments = self::extractRowsFromValue(
+            data_get($order, 'payments') ?? data_get($order, 'payment')
+        );
+
+        return array_values(array_map(function (array $payment): array {
+            $status = data_get($payment, 'status');
+            $createdAt = data_get($payment, 'created_at');
+
+            return [
+                'payment_method' => data_get($payment, 'payment_method')
+                    ?? data_get($payment, 'method'),
+                'status' => $status,
+                'is_successful' => is_string($status)
+                    && in_array(strtolower(trim($status)), [
+                        'completed',
+                        'paid',
+                        'success',
+                        'succeeded',
+                        'successful',
+                    ], true),
+                'amount' => self::numeric(data_get($payment, 'amount')),
+                'created_at' => $createdAt,
+                'created_at_carbon' => self::parseDate($createdAt),
+            ];
+        }, $payments));
+    }
+
+    private static function refundAmount(array $order): float
+    {
+        $refundRows = self::extractRowsFromValue(
+            data_get($order, 'payment_refunds')
+                ?? data_get($order, 'refunds')
+        );
+
+        $payments = self::extractRowsFromValue(
+            data_get($order, 'payments') ?? data_get($order, 'payment')
+        );
+
+        foreach ($payments as $payment) {
+            $paymentRefunds = self::extractRowsFromValue(
+                data_get($payment, 'payment_refunds')
+                    ?? data_get($payment, 'refunds')
+            );
+            $refundRows = [...$refundRows, ...$paymentRefunds];
+        }
+
+        $refundAmount = 0.0;
+
+        foreach ($refundRows as $refund) {
+            $amount = self::numeric(
+                data_get($refund, 'refund_amount')
+                    ?? data_get($refund, 'amount')
+            );
+
+            if ($amount !== null) {
+                $refundAmount += $amount;
+            }
+        }
+
+        return $refundAmount;
+    }
+
+    private static function extractRowsFromValue(mixed $value): array
+    {
+        if (! is_array($value)) {
+            return [];
+        }
+
+        if (array_is_list($value)) {
+            return array_values(array_filter($value, fn (mixed $row): bool => is_array($row)));
+        }
+
+        if (is_array(data_get($value, 'data'))) {
+            return self::extractRowsFromValue(data_get($value, 'data'));
+        }
+
+        return [$value];
+    }
+
+    private static function buildProductPerformance(array $orders): array
+    {
+        $performance = [];
+
+        foreach ($orders as $order) {
+            foreach ($order['items'] as $item) {
+                $key = (string) ($item['product_id'] ?? $item['product_name'] ?? 'unknown');
+                $name = is_string($item['product_name']) && trim($item['product_name']) !== ''
+                    ? $item['product_name']
+                    : null;
+
+                if (! isset($performance[$key])) {
+                    $performance[$key] = [
+                        'product' => $name,
+                        'sold' => null,
+                        'wasted' => null,
+                    ];
+                }
+
+                if ($item['qty'] !== null) {
+                    $performance[$key]['sold'] = ($performance[$key]['sold'] ?? 0) + $item['qty'];
+                }
+
+                if ($item['wasted_qty'] !== null) {
+                    $performance[$key]['wasted'] = ($performance[$key]['wasted'] ?? 0) + $item['wasted_qty'];
+                }
+            }
+        }
+
+        $rows = array_map(function (array $product): array {
+            $wasteRate = $product['wasted'] !== null && $product['sold'] !== null && $product['sold'] > 0
+                ? ($product['wasted'] / $product['sold']) * 100
+                : null;
+
+            return [
+                'product' => $product['product'] ?? '-',
+                'sold' => $product['sold'] !== null
+                    ? number_format($product['sold'], 0, ',', '.')
+                    : '-',
+                'wasted' => $product['wasted'] !== null
+                    ? number_format($product['wasted'], 0, ',', '.')
+                    : '-',
+                'waste_rate' => $wasteRate !== null
+                    ? number_format($wasteRate, 1, ',', '.').'%'
+                    : '-',
+            ];
+        }, array_values($performance));
+
+        usort($rows, fn (array $left, array $right): int => (float) str_replace('.', '', $right['sold']) <=> (float) str_replace('.', '', $left['sold']));
+
+        return $rows;
+    }
+
+    private static function buildTransactions(array $orders): array
+    {
+        $transactions = [];
+
+        foreach ($orders as $order) {
+            $time = $order['created_at_carbon']?->format('d M Y, H:i') ?? '-';
+            $items = $order['items'];
+
+            if ($items === []) {
+                $transactions[] = [
+                    'time' => $time,
+                    'product' => '-',
+                    'amount' => $order['total_amount'] !== null
+                        ? 'Rp'.number_format($order['total_amount'], 0, ',', '.')
+                        : '-',
+                ];
+
+                continue;
+            }
+
+            foreach ($items as $item) {
+                $amount = $item['subtotal'] ?? $order['total_amount'];
+                $transactions[] = [
+                    'time' => $time,
+                    'product' => is_string($item['product_name']) && trim($item['product_name']) !== ''
+                        ? $item['product_name']
+                        : '-',
+                    'amount' => $amount !== null
+                        ? 'Rp'.number_format($amount, 0, ',', '.')
+                        : '-',
+                ];
+            }
+        }
+
+        return $transactions;
+    }
+
+    private static function buildChart(array $orders, SalesPeriod $period): array
+    {
+        $window = self::chartWindow($period);
+        $bucketValues = [];
+
+        foreach ($window as $bucket) {
+            $bucketValues[$bucket['key']] = 0.0;
+        }
+
+        foreach ($orders as $order) {
+            $createdAt = $order['created_at_carbon'];
+
+            if ($createdAt === null) {
+                continue;
+            }
+
+            $bucketKey = match ($period) {
+                SalesPeriod::Jam => $createdAt->copy()->startOfHour()->getTimestamp(),
+                SalesPeriod::Hari => $createdAt->copy()->startOfDay()->getTimestamp(),
+                SalesPeriod::Minggu => $createdAt->copy()->startOfWeek()->getTimestamp(),
+            };
+
+            if (
+                array_key_exists($bucketKey, $bucketValues)
+                && $order['total_amount'] !== null
+            ) {
+                $bucketValues[$bucketKey] += $order['total_amount'];
+            }
+        }
+
+        return [
+            'labels' => array_column($window, 'label'),
+            'values' => array_values($bucketValues),
+        ];
+    }
+
+    private static function chartWindow(SalesPeriod $period): array
+    {
+        $now = Carbon::now()->timezone('Asia/Jakarta');
+        $currentStart = match ($period) {
+            SalesPeriod::Jam => $now->copy()->startOfHour(),
+            SalesPeriod::Hari => $now->copy()->startOfDay(),
+            SalesPeriod::Minggu => $now->copy()->startOfWeek(),
+        };
+        $step = match ($period) {
+            SalesPeriod::Jam => 'hour',
+            SalesPeriod::Hari => 'day',
+            SalesPeriod::Minggu => 'week',
+        };
+        $buckets = [];
+
+        for ($index = 4; $index >= 0; $index--) {
+            $start = match ($step) {
+                'hour' => $currentStart->copy()->subHours($index),
+                'day' => $currentStart->copy()->subDays($index),
+                'week' => $currentStart->copy()->subWeeks($index),
+            };
+            $end = match ($step) {
+                'hour' => $start->copy()->addHour()->subSecond(),
+                'day' => $start->copy()->addDay()->subSecond(),
+                'week' => $start->copy()->addWeek()->subSecond(),
+            };
+
+            $label = match ($period) {
+                SalesPeriod::Jam => $start->format('H:00'),
+                SalesPeriod::Hari => $start->locale('id')->translatedFormat('D, d M'),
+                SalesPeriod::Minggu => $start->locale('id')->translatedFormat('d M')
+                    .' - '.$end->locale('id')->translatedFormat('d M'),
+            };
+
+            $buckets[] = [
+                'key' => $start->getTimestamp(),
+                'label' => $label,
+                'start' => $start,
+                'end' => $end,
+            ];
+        }
+
+        return $buckets;
+    }
+
+    private static function sumAmounts(array $orders, string $key): ?float
+    {
+        $amounts = array_values(array_filter(
+            array_column($orders, $key),
+            fn (?float $amount): bool => $amount !== null
+        ));
+
+        return $amounts === [] ? null : (float) array_sum($amounts);
+    }
+
+    private static function numeric(mixed $value): ?float
+    {
+        if (is_int($value) || is_float($value)) {
+            return (float) $value;
+        }
+
+        if (is_string($value) && is_numeric(trim($value))) {
+            return (float) trim($value);
+        }
+
+        return null;
+    }
+
+    private static function parseDate(mixed $value): ?Carbon
+    {
+        if (! is_string($value) || trim($value) === '') {
+            return null;
+        }
+
+        try {
+            return Carbon::parse($value);
+        } catch (InvalidFormatException) {
+            return null;
+        }
+    }
+
+    private static function orderChartDate(array $order): ?Carbon
+    {
+        $createdAt = self::parseDate(data_get($order, 'created_at'));
+
+        if ($createdAt !== null) {
+            return $createdAt->timezone('Asia/Jakarta');
+        }
+
+        $payments = self::extractRowsFromValue(
+            data_get($order, 'payments') ?? data_get($order, 'payment')
+        );
+
+        foreach ($payments as $payment) {
+            $paymentDate = self::parseDate(data_get($payment, 'created_at'));
+
+            if ($paymentDate !== null) {
+                return $paymentDate->timezone('Asia/Jakarta');
+            }
+        }
+
+        return null;
+    }
+
+    private static function emptySalesData(SalesPeriod $period, string $error): array
+    {
+        return [
+            'period' => $period,
+            'error' => $error,
+            'metrics' => [
+                'transaction_count' => null,
+                'total_revenue' => null,
+                'waste_percentage' => null,
+            ],
+            'chart' => [
+                'labels' => [],
+                'values' => [],
+            ],
+            'product_performance' => [],
+            'transactions' => [],
+        ];
+    }
+
+    private static function emptyPeriodData(array $periods, string $error): array
+    {
+        $periodData = [];
+
+        foreach ($periods as $period) {
+            if ($period instanceof SalesPeriod) {
+                $periodData[$period->value] = self::emptySalesData($period, $error);
+            }
+        }
+
+        return $periodData;
+    }
+
+    private static function emptyDashboardHourlySales(): array
+    {
+        $chart = self::buildChart([], SalesPeriod::Jam);
+
+        return [
+            'metrics' => [
+                'transaction_count' => 0,
+            ],
+            'chart' => $chart,
+            'hour' => [
+                'revenue' => 0.0,
+                'total_revenue' => 0.0,
+            ],
+        ];
+    }
 }

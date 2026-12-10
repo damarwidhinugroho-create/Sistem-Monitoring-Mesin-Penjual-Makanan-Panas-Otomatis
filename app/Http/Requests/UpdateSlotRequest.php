@@ -15,7 +15,6 @@ class UpdateSlotRequest extends FormRequest
     {
         return [
             'stock' => ['required', 'integer', 'min:0', 'max:10'],
-            'filled_at' => ['required', 'date_format:d/m/Y H:i'],
         ];
     }
 }
