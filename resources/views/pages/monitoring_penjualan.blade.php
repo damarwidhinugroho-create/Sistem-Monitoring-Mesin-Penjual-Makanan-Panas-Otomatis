@@ -7,41 +7,82 @@
 
 @section('content')
     <div class="sales__heading">
-        <nav class="sales__periods" aria-label="Periode penjualan">
+        <nav class="sales__periods" aria-label="Periode penjualan" data-sales-period-filter>
             @foreach (\App\Enums\SalesPeriod::cases() as $period)
-                <a class="chart-card__control {{ $sales['period'] === $period ? 'chart-card__control--active' : '' }}" href="{{ route('sales', ['period' => $period->value]) }}">{{ $period->label() }}</a>
+                <a
+                    class="chart-card__control {{ $sales['period'] === $period ? 'chart-card__control--active' : '' }}"
+                    href="{{ route('sales', ['period' => $period->value]) }}"
+                    data-sales-period="{{ $period->value }}"
+                    @if ($sales['period'] === $period) aria-current="page" @endif
+                >{{ $period->label() }}</a>
             @endforeach
         </nav>
     </div>
 
     <section class="stat-grid sales__metrics" aria-label="Statistik penjualan">
-        <x-kartu-ringkasan label="Jumlah transaksi" value="—" detail="Data order belum tersedia dari API." icon-name="receipt" />
-        <x-kartu-ringkasan label="Total omzet" value="—" detail="Data order belum tersedia dari API." icon-name="money" />
+        <x-kartu-ringkasan
+            label="Jumlah transaksi"
+            data-sales-metric="transaction_count"
+            value="{{ data_get($sales, 'metrics.transaction_count') !== null ? number_format(data_get($sales, 'metrics.transaction_count'), 0, ',', '.') : '0' }}"
+            detail="{{ data_get($sales, 'metrics.transaction_count') !== null ? null : 'Data tidak ada/belum tersedia.' }}"
+            icon-name="receipt"
+        />
+        <x-kartu-ringkasan
+            label="Total omzet"
+            data-sales-metric="total_revenue"
+            value="{{ data_get($sales, 'metrics.total_revenue') !== null ? 'Rp'.number_format(data_get($sales, 'metrics.total_revenue'), 0, ',', '.') : 'Rp0' }}"
+            detail="{{ data_get($sales, 'metrics.total_revenue') !== null ? null : 'Data tidak ada/belum tersedia.' }}"
+            icon-name="money"
+        />
         <x-kartu-ringkasan
             label="Persentase makanan terbuang"
-            value="—"
-            detail="Data belum tersedia dari API."
+            data-sales-metric="waste_percentage"
+            value="{{ data_get($sales, 'metrics.waste_percentage') !== null ? number_format(data_get($sales, 'metrics.waste_percentage'), 1, ',', '.').'%' : '0%' }}"
+            detail="{{ data_get($sales, 'metrics.waste_percentage') !== null ? 'Berdasarkan data qty terbuang.' : 'Data tidak ada/belum tersedia.' }}"
             icon-name="food"
         />
     </section>
 
     <section class="sales__chart" aria-label="Grafik penjualan">
         <h2 class="section-heading">Tren Omzet Penjualan</h2>
-        <p class="sales__empty-state" role="status">Data order belum tersedia dari API.</p>
+        @if (data_get($sales, 'chart.values') !== [])
+            <canvas
+                class="chart-card__canvas sales__chart-canvas"
+                data-sales-chart
+                data-chart-type="bar"
+                data-chart-labels='@json(data_get($sales, 'chart.labels', []))'
+                data-chart-values='@json(data_get($sales, 'chart.values', []))'
+                data-chart-value-format="currency"
+                aria-label="Grafik omzet penjualan"
+            ></canvas>
+            <p class="sales__empty-state" role="status" data-sales-chart-empty hidden>Data tidak ada/belum tersedia.</p>
+        @else
+            <canvas
+                class="chart-card__canvas sales__chart-canvas"
+                data-sales-chart
+                data-chart-type="bar"
+                data-chart-labels="[]"
+                data-chart-values="[]"
+                data-chart-value-format="currency"
+                aria-label="Grafik omzet penjualan"
+                hidden
+            ></canvas>
+            <p class="sales__empty-state" role="status" data-sales-chart-empty>Data tidak ada/belum tersedia.</p>
+        @endif
     </section>
 
     <section class="surface sales__products" data-paginated-list data-item-label="produk">
         <h2 class="section-heading sales__table-heading">Performa Produk</h2>
-        <x-tabel-data :headers="['PRODUK', 'TERJUAL', 'TERBUANG', 'TERBUANG(%)']">
+        <x-tabel-data class="sales__product-table" :headers="['PRODUK', 'TERJUAL', 'TERBUANG', 'TERBUANG(%)']">
             @forelse ($sales['product_performance'] as $product)
                 <tr data-pagination-row>
-                    <td>{{ $product['product'] }}</td>
-                    <td>{{ $product['sold'] }}</td>
-                    <td>{{ $product['wasted'] }}</td>
-                    <td>{{ $product['waste_rate'] }}</td>
+                    <td>{{ data_get($product, 'product', '-') }}</td>
+                    <td>{{ data_get($product, 'sold', '-') }}</td>
+                    <td>{{ data_get($product, 'wasted', '-') }}</td>
+                    <td>{{ data_get($product, 'waste_rate', '-') }}</td>
                 </tr>
             @empty
-                <tr><td class="sales__table-empty" colspan="4">Data performa produk belum tersedia dari API.</td></tr>
+                <tr><td class="sales__table-empty" colspan="4">Data tidak ada/belum tersedia.</td></tr>
             @endforelse
         </x-tabel-data>
         <div class="sales__list-footer" data-pagination-controls hidden>
@@ -55,15 +96,15 @@
 
     <section class="surface sales__transactions" data-paginated-list data-item-label="transaksi">
         <h2 class="section-heading sales__table-heading">Riwayat Transaksi</h2>
-        <x-tabel-data :headers="[]">
+        <x-tabel-data class="sales__transaction-table" :headers="[]">
             @forelse ($sales['transactions'] as $transaction)
                 <tr data-pagination-row>
-                    <td>{{ $transaction['time'] }}</td>
-                    <td>{{ $transaction['product'] }}</td>
-                    <td class="data-table__right">{{ $transaction['amount'] }}</td>
+                    <td>{{ data_get($transaction, 'time', '-') }}</td>
+                    <td>{{ data_get($transaction, 'product', '-') }}</td>
+                    <td class="data-table__right">{{ data_get($transaction, 'amount', '-') }}</td>
                 </tr>
             @empty
-                <tr><td class="sales__table-empty" colspan="3">Data order belum tersedia dari API.</td></tr>
+                <tr><td class="sales__table-empty" colspan="3">Data tidak ada/belum tersedia.</td></tr>
             @endforelse
         </x-tabel-data>
         <div class="sales__list-footer" data-pagination-controls hidden>
@@ -79,3 +120,7 @@
 @push('styles')
     @vite('resources/css/monitoring_penjualan.css')
 @endpush
+
+<script>
+    window.operatorSalesPeriods = @json($salesPeriods);
+</script>

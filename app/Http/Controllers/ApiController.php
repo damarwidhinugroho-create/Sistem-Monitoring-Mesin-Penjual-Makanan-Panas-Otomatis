@@ -23,9 +23,9 @@ class ApiController extends Controller
     }
 
     /**
-     * @throws ConnectionException
-     *
      * @return array{inventory: array, machineStatus: MachineStatus}
+     *
+     * @throws ConnectionException
      */
     public function getMachineData(): array
     {
@@ -50,11 +50,7 @@ class ApiController extends Controller
      */
     private function fetchRows(): array
     {
-        $apiUrl = config('app.api_vending_url');
-
-        if (! is_string($apiUrl) || trim($apiUrl) === '') {
-            throw new RuntimeException('API_VENDING_URL belum diatur pada file .env.');
-        }
+        $apiUrl = $this->inventoryApiUrl();
 
         $cacheKey = 'vending.inventory.'.hash('sha256', $apiUrl);
         $staleCacheKey = $cacheKey.'.last-known-good';
@@ -90,6 +86,21 @@ class ApiController extends Controller
 
             throw $exception;
         }
+    }
+
+    private function inventoryApiUrl(): string
+    {
+        $apiUrl = config('app.api_vending_url');
+
+        if (! is_string($apiUrl) || trim($apiUrl) === '') {
+            throw new RuntimeException('API_VENDING_URL belum diatur pada file .env.');
+        }
+
+        $apiUrl = rtrim($apiUrl, '/');
+
+        return str_ends_with($apiUrl, '/api/v1')
+            ? $apiUrl.'/inventory'
+            : $apiUrl;
     }
 
     private function normalizeInventory(array $rows): array

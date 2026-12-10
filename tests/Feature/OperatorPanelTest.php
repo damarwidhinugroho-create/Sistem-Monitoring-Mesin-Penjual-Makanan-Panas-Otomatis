@@ -2,14 +2,14 @@
 
 namespace Tests\Feature;
 
-use App\Http\Controllers\ApiController;
 use App\Enums\StockStatus;
+use App\Http\Controllers\ApiController;
 use App\Models\TemperatureLog;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
-use Illuminate\Support\Carbon;
 use Tests\TestCase;
 
 class OperatorPanelTest extends TestCase
@@ -125,8 +125,7 @@ class OperatorPanelTest extends TestCase
         foreach (['jam', 'hari', 'minggu'] as $period) {
             $this->get('/sales?period='.$period)
                 ->assertOk()
-                ->assertSee('Data order belum tersedia dari API.')
-                ->assertSee('Data performa produk belum tersedia dari API.')
+                ->assertSee('Data tidak ada/belum tersedia.')
                 ->assertDontSee('Rp. 120.000')
                 ->assertDontSee('Mie Tarempa')
                 ->assertSee('Online');
@@ -149,7 +148,7 @@ class OperatorPanelTest extends TestCase
             $recordedAt = fn (string $dateTime): Carbon => Carbon::parse($dateTime, 'Asia/Jakarta')->utc();
             $this->get('/dashboard')
                 ->assertOk()
-                ->assertSee('Data penjualan belum tersedia dari API.')
+                ->assertSee('Data tidak ada/belum tersedia.')
                 ->assertDontSee('Data simulasi')
                 ->assertDontSee('Rp1.250.000')
                 ->assertSee('Belum ada pembacaan suhu dari perangkat IoT.')
@@ -258,9 +257,8 @@ class OperatorPanelTest extends TestCase
 
         $this->get('/sales?period=jam')
             ->assertOk()
-            ->assertSee('Data order belum tersedia dari API.')
-            ->assertSee('Data performa produk belum tersedia dari API.')
-            ->assertSee('Data belum tersedia dari API.')
+            ->assertSee('Data tidak ada/belum tersedia.')
+            ->assertSee('Data tidak ada/belum tersedia.')
             ->assertDontSee('Rp. 120.000')
             ->assertDontSee('Mie Tarempa');
     }
@@ -516,6 +514,40 @@ class OperatorPanelTest extends TestCase
         app(ApiController::class)->getInventory();
 
         Http::assertSent(fn (Request $request): bool => $request->url() === $url);
+    }
+
+    public function test_api_controller_appends_inventory_to_vending_base_url(): void
+    {
+        $baseUrl = 'https://vending.example.test/api/v1';
+        config(['app.api_vending_url' => $baseUrl]);
+        Http::fake(['*' => Http::response(['data' => []], 200)]);
+
+        app(ApiController::class)->getInventory();
+
+        Http::assertSent(fn (Request $request): bool => $request->url() === $baseUrl.'/inventory');
+    }
+
+    public function test_dashboard_opens_when_vending_url_is_the_api_base_url(): void
+    {
+        config(['app.api_vending_url' => 'https://vending.example.test/api/v1']);
+        Http::fake([
+            '*' => Http::response([
+                'data' => [
+                    [
+                        'machine_id' => ApiController::MACHINE_ID,
+                        'status' => 'ONLINE',
+                        'quantity' => 8,
+                    ],
+                ],
+            ], 200),
+        ]);
+
+        $this->post('/login', [
+            'username' => 'Budi',
+            'password' => 'budi123',
+        ]);
+
+        $this->get('/dashboard')->assertOk()->assertSee('Dashboard');
     }
 
     public function test_sales_period_must_be_one_of_the_supported_values(): void

@@ -43,13 +43,13 @@
         >
             <div class="stat-grid dashboard__summary" aria-label="Statistik ringkasan">
                 <x-kartu-ringkasan
-                    label="Penjualan hari ini"
+                    label="Penjualan per jam"
                     :value="$dashboard['sales']['today']['revenue'] !== null
                         ? 'Rp'.number_format($dashboard['sales']['today']['revenue'], 0, ',', '.')
-                        : '—'"
+                        : 'Rp0'"
                     :detail="$dashboard['sales']['today']['change_label'] !== null
                         ? $dashboard['sales']['today']['change_label'].' dibanding kemarin'
-                        : 'Data penjualan belum tersedia dari API.'"
+                        : 'Data tidak ada/belum tersedia.'"
                     icon-name="money"
                     class="dashboard__summary-card"
                 />
@@ -57,10 +57,10 @@
                     label="Pesanan hari ini"
                     :value="$dashboard['sales']['today']['orders'] !== null
                         ? number_format($dashboard['sales']['today']['orders'], 0, ',', '.')
-                        : '—'"
+                        : '0'"
                     :detail="$dashboard['sales']['today']['average_order'] !== null
                         ? 'Rata-rata Rp'.number_format($dashboard['sales']['today']['average_order'], 0, ',', '.')
-                        : 'Data pesanan belum tersedia dari API.'"
+                        : 'Data tidak ada/belum tersedia.'"
                     icon-name="receipt"
                     class="dashboard__summary-card"
                 />
@@ -95,24 +95,33 @@
             </div>
         </section>
 
-        <section class="dashboard__split-grid dashboard__split-grid--charts" aria-label="Penjualan mingguan dan riwayat suhu mesin">
+        <section class="dashboard__split-grid dashboard__split-grid--charts" aria-label="Penjualan per jam dan riwayat suhu mesin">
             <x-panel
-                title="Penjualan mingguan"
-                description="Data penjualan belum tersedia dari API."
+                title="Penjualan per jam"
+                description="Omzet lima jam terakhir sampai jam saat ini."
                 class="dashboard__panel dashboard__panel--sales"
             >
                 <div class="dashboard__sales-summary" aria-label="Ringkasan periode penjualan">
                     <div>
-                        <span>Total periode</span>
-                        <strong>—</strong>
+                        <span>Total 5 jam</span>
+                        <strong>Rp{{ number_format($dashboard['sales']['hour']['total_revenue'], 0, ',', '.') }}</strong>
                     </div>
                     <div>
                         <span>Perubahan vs periode sebelumnya</span>
                         <strong>—</strong>
                     </div>
                 </div>
-                <div class="dashboard__empty-state dashboard__chart-empty" role="status">
-                    <p>Data penjualan belum tersedia dari API.</p>
+                <div class="chart-card__plot dashboard__sales-chart">
+                    <canvas
+                        id="dashboard-sales-hour-chart"
+                        class="chart-card__canvas"
+                        data-chart-type="bar"
+                        data-chart-labels='@json($dashboard['sales']['chart']['hour']['labels'])'
+                        data-chart-values='@json($dashboard['sales']['chart']['hour']['values'])'
+                        data-chart-value-format="currency"
+                        aria-label="Grafik omzet penjualan lima jam terakhir"
+                        role="img"
+                    ></canvas>
                 </div>
             </x-panel>
 

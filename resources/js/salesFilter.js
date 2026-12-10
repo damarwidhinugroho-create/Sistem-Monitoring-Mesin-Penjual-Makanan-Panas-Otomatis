@@ -1,0 +1,216 @@
+import Chart from 'chart.js/auto';
+
+const root = document.querySelector('[data-sales-period-filter]');
+
+if (root) {
+    const periodData = window.operatorSalesPeriods ?? {};
+    const productTableBody = document.querySelector('.sales__product-table tbody');
+    const transactionTableBody = document.querySelector('.sales__transaction-table tbody');
+    const chartCanvas = document.querySelector('[data-sales-chart]');
+    const chartEmpty = document.querySelector('[data-sales-chart-empty]');
+
+    const setMetric = (key, value, detail) => {
+        const card = document.querySelector(`[data-sales-metric="${key}"]`);
+        const valueElement = card?.querySelector('.stat-card__value');
+        let detailContainer = card?.querySelector('.stat-card__detail');
+
+        if (valueElement) {
+            valueElement.textContent = value;
+        }
+
+        if (detail === null) {
+            if (detailContainer) {
+                detailContainer.hidden = true;
+            }
+            return;
+        }
+
+        if (!detailContainer && card) {
+            detailContainer = document.createElement('small');
+            detailContainer.className = 'stat-card__detail';
+            card.append(detailContainer);
+        }
+
+        if (detailContainer) {
+            detailContainer.hidden = false;
+            detailContainer.replaceChildren();
+            const detailElement = document.createElement('span');
+            detailElement.textContent = detail;
+            detailContainer.append(detailElement);
+        }
+    };
+
+    const makeRow = (values, rightAligned = false) => {
+        const row = document.createElement('tr');
+
+        values.forEach((value, index) => {
+            const cell = document.createElement('td');
+            cell.textContent = value;
+
+            if (rightAligned && index === values.length - 1) {
+                cell.classList.add('data-table__right');
+            }
+
+            row.append(cell);
+        });
+
+        return row;
+    };
+
+    const renderEmpty = (tableBody, columnCount, message) => {
+        if (!tableBody) {
+            return;
+        }
+
+        const row = document.createElement('tr');
+        const cell = document.createElement('td');
+        cell.className = 'sales__table-empty';
+        cell.colSpan = columnCount;
+        cell.textContent = message;
+        row.append(cell);
+        tableBody.replaceChildren(row);
+    };
+
+    const renderPeriod = (period) => {
+        const data = periodData[period];
+
+        if (!data) {
+            return;
+        }
+
+        const metrics = data.metrics ?? {};
+        const transactionCount = metrics.transaction_count;
+        const totalRevenue = metrics.total_revenue;
+        const wastePercentage = metrics.waste_percentage;
+
+        setMetric(
+            'transaction_count',
+            transactionCount === null ? '0' : new Intl.NumberFormat('id-ID').format(transactionCount),
+            transactionCount === null ? 'Data tidak ada/belum tersedia.' : null,
+        );
+        setMetric(
+            'total_revenue',
+            totalRevenue === null ? 'Rp0' : `Rp${new Intl.NumberFormat('id-ID').format(totalRevenue)}`,
+            totalRevenue === null ? 'Data tidak ada/belum tersedia.' : null,
+        );
+        setMetric(
+            'waste_percentage',
+            wastePercentage === null ? '0%' : `${new Intl.NumberFormat('id-ID', { maximumFractionDigits: 1 }).format(wastePercentage)}%`,
+            wastePercentage === null ? 'Data tidak ada/belum tersedia.' : 'Berdasarkan data qty terbuang.',
+        );
+
+        const chartData = data.chart ?? { labels: [], values: [] };
+        const hasChartData = chartData.values.length > 0;
+
+        if (chartCanvas) {
+            chartCanvas.hidden = !hasChartData;
+        }
+        if (chartEmpty) {
+            chartEmpty.hidden = hasChartData;
+        }
+
+        if (hasChartData && chartCanvas) {
+            const chart = Chart.getChart(chartCanvas);
+
+            if (chart) {
+                const config = chart.config._config;
+                const dataset = {
+                    ...config.data.datasets[0],
+                    data: chartData.values,
+                };
+                const maxValue = chartData.values.reduce(
+                    (maximum, value) => Math.max(maximum, Number(value) || 0),
+                    0,
+                );
+                const options = {
+                    ...config.options,
+                    scales: {
+                        ...config.options.scales,
+                        y: {
+                            ...config.options.scales.y,
+                            ticks: {
+                                ...config.options.scales.y.ticks,
+                                stepSize: maxValue <= 1 ? 1 : undefined,
+                            },
+                        },
+                    },
+                };
+
+                chartCanvas.dataset.chartLabels = JSON.stringify(chartData.labels);
+                chartCanvas.dataset.chartValues = JSON.stringify(chartData.values);
+                chart.destroy();
+                new Chart(chartCanvas, {
+                    type: config.type,
+                    data: {
+                        labels: chartData.labels,
+                        datasets: [dataset],
+                    },
+                    options,
+                });
+            }
+        }
+
+        const products = data.product_performance ?? [];
+
+        if (productTableBody) {
+            productTableBody.replaceChildren();
+
+            if (products.length === 0) {
+                renderEmpty(productTableBody, 4, 'Data tidak ada/belum tersedia.');
+            } else {
+                products.forEach((product) => {
+                    productTableBody.append(makeRow([
+                        product.product ?? '-',
+                        product.sold ?? '-',
+                        product.wasted ?? '-',
+                        product.waste_rate ?? '-',
+                    ]));
+                });
+            }
+        }
+
+        const transactions = data.transactions ?? [];
+
+        if (transactionTableBody) {
+            transactionTableBody.replaceChildren();
+
+            if (transactions.length === 0) {
+                renderEmpty(transactionTableBody, 3, 'Data tidak ada/belum tersedia.');
+            } else {
+                transactions.forEach((transaction) => {
+                    transactionTableBody.append(makeRow([
+                        transaction.time ?? '-',
+                        transaction.product ?? '-',
+                        transaction.amount ?? '-',
+                    ], true));
+                });
+            }
+        }
+
+        root.querySelectorAll('[data-sales-period]').forEach((button) => {
+            const active = button.dataset.salesPeriod === period;
+            button.classList.toggle('chart-card__control--active', active);
+
+            if (active) {
+                button.setAttribute('aria-current', 'page');
+            } else {
+                button.removeAttribute('aria-current');
+            }
+        });
+
+        const url = new URL(window.location.href);
+        url.searchParams.set('period', period);
+        window.history.replaceState({}, '', url);
+    };
+
+    root.addEventListener('click', (event) => {
+        const button = event.target.closest('[data-sales-period]');
+
+        if (!button) {
+            return;
+        }
+
+        event.preventDefault();
+        renderPeriod(button.dataset.salesPeriod);
+    });
+}

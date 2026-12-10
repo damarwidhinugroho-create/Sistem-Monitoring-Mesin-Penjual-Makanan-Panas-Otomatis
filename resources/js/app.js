@@ -5,6 +5,7 @@ import './customSelect';
 import './pageNavigation';
 import './dashboardSkeleton';
 import './riwayatAlert';
+import './salesFilter';
 import './laporanPenjualan';
 import './inventorySlots';
 import './inventoryTables';
@@ -81,6 +82,7 @@ document.querySelectorAll('canvas[data-chart-type]').forEach((canvas) => {
     const values = JSON.parse(canvas.dataset.chartValues ?? '[]');
     const secondary = JSON.parse(canvas.dataset.chartSecondary ?? '[]');
     const isLine = canvas.dataset.chartType === 'line';
+    const maxValue = values.reduce((maximum, value) => Math.max(maximum, Number(value) || 0), 0);
     const highlightLatest = canvas.dataset.chartHighlightLatest === 'true';
     const primaryChartColor = isLine ? colors.brand : colors.bar;
     const datasets = [{
@@ -160,12 +162,18 @@ document.querySelectorAll('canvas[data-chart-type]').forEach((canvas) => {
                     border: { display: false },
                     ticks: {
                         display: true,
-                        count: 4,
+                        count: isLine ? 4 : undefined,
+                        autoSkip: true,
+                        maxTicksLimit: 5,
+                        precision: 0,
+                        stepSize: !isLine && maxValue <= 1 ? 1 : undefined,
                         color: colors.muted,
                         font: { size: 12 },
                         callback: canvas.dataset.chartValueFormat === 'temperature'
                             ? (value) => `${Number(value).toLocaleString('id-ID', { maximumFractionDigits: 1 })} °C`
-                            : undefined,
+                            : canvas.dataset.chartValueFormat === 'currency'
+                                ? (value) => formatCurrency(value)
+                                : undefined,
                     },
                 },
             },

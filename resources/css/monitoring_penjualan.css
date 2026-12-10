@@ -55,6 +55,10 @@
     box-shadow: 4px 4px 0 var(--brand-primary);
 }
 
+.sales__chart-canvas {
+    height: 260px !important;
+}
+
 .sales__empty-state {
     display: grid;
     min-height: 180px;

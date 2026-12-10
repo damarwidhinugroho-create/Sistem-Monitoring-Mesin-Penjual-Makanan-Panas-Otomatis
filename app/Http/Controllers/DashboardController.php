@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Enums\StockStatus;
+use App\Models\Sale;
 use App\Models\TemperatureLog;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
@@ -61,6 +62,17 @@ class DashboardController extends Controller
             : ($emptyStockSlots > 0 ? 'habis' : ($lowStockSlots > 0 ? 'rendah' : 'aman'));
 
         $temperature = $this->temperatureData();
+        $hourlySales = Sale::fetchDashboardHourlySales();
+        $hourlyChart = data_get($hourlySales, 'chart', [
+            'labels' => [],
+            'values' => [],
+        ]);
+        $hourlyValues = array_values(array_map(
+            fn (mixed $value): float => is_numeric($value) ? (float) $value : 0.0,
+            data_get($hourlyChart, 'values', [])
+        ));
+        $hourlyRevenue = data_get($hourlySales, 'hour.revenue', 0.0);
+        $hourlyOrderCount = (int) data_get($hourlySales, 'metrics.transaction_count', 0);
 
         return view('pages.monitoring_dashboard', [
             'machineStatus' => $machineData['machineStatus'],
@@ -68,13 +80,17 @@ class DashboardController extends Controller
                 'rendered_at' => now('Asia/Jakarta'),
                 'sales' => [
                     'today' => [
-                        'revenue' => null,
+                        'revenue' => $hourlyRevenue,
                         'change_label' => null,
-                        'orders' => null,
+                        'orders' => $hourlyOrderCount,
                         'average_order' => null,
                     ],
                     'temperature' => $temperature,
                     'chart' => [
+                        'hour' => [
+                            'labels' => data_get($hourlyChart, 'labels', []),
+                            'values' => $hourlyValues,
+                        ],
                         'day' => [
                             'labels' => [],
                             'values' => [],
@@ -83,6 +99,10 @@ class DashboardController extends Controller
                             'labels' => [],
                             'values' => [],
                         ],
+                    ],
+                    'hour' => [
+                        'revenue' => $hourlyRevenue,
+                        'total_revenue' => (float) data_get($hourlySales, 'hour.total_revenue', 0.0),
                     ],
                 ],
                 'slots' => $slots,
@@ -170,5 +190,4 @@ class DashboardController extends Controller
             ],
         ];
     }
-
 }
