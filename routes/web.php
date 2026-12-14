@@ -19,6 +19,7 @@ Route::middleware('guest:operator')->group(function (): void {
 Route::middleware('auth:operator')->group(function (): void {
     Route::post('/logout', [AuthController::class, 'destroy'])->name('logout');
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
+    Route::get('/dashboard/temperature', [DashboardController::class, 'temperature'])->name('dashboard.temperature');
     Route::get('/inventory', [InventoryController::class, 'index'])->name('inventory');
     Route::patch('/inventory/slots/{slot}', [InventoryController::class, 'update'])
         ->where('slot', '[A-Za-z][A-Za-z0-9]{1,5}')

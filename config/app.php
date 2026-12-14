@@ -55,6 +55,8 @@ return [
     'url' => env('APP_URL', 'http://localhost'),
 
     'api_vending_url' => env('API_VENDING_URL'),
+    'api_vending_email' => env('API_VENDING_EMAIL'),
+    'api_vending_password' => env('API_VENDING_PASSWORD'),
 
     /*
     |--------------------------------------------------------------------------

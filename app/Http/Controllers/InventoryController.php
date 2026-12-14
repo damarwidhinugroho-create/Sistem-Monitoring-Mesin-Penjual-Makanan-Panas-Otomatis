@@ -45,6 +45,10 @@ class InventoryController extends Controller
         $totalStock = array_sum(array_column($slots, 'stock'));
         $totalCapacity = array_sum(array_column($slots, 'capacity'));
         $availablePercent = $totalCapacity > 0 ? (int) round(($totalStock / $totalCapacity) * 100) : 0;
+        $emptySlots = count(array_filter(
+            $slots,
+            fn (array $slot): bool => $slot['stock'] <= 0,
+        ));
         $lowStock = count(array_filter(
             $slots,
             fn (array $slot): bool => $slot['stock'] < 3 || $slot['status'] === StockStatus::Rendah,
@@ -78,13 +82,15 @@ class InventoryController extends Controller
                     ],
                     [
                         'label' => 'Segera Kadaluarsa',
-                        'value' => '3 Slot',
-                        'detail' => 'prioritas utama',
+                        'value' => '—',
+                        'detail' => 'Data kedaluwarsa belum tersedia dari API.',
                     ],
                     [
                         'label' => 'Slot Kosong',
-                        'value' => '12 Slot',
-                        'detail' => 'Siap untuk pengisian ulang',
+                        'value' => $emptySlots.' Slot',
+                        'detail' => $emptySlots > 0
+                            ? 'Siap untuk pengisian ulang'
+                            : 'Semua slot memiliki stok',
                     ],
                 ],
                 'slots' => $slots,
@@ -106,7 +112,7 @@ class InventoryController extends Controller
         $updates = session('operator.slot_updates', []);
         $updates[$slot] = array_merge($updates[$slot] ?? [], [
             'stock' => (int) $attributes['stock'],
-            'filled_at' => $attributes['filled_at'],
+            'filled_at' => now('Asia/Jakarta')->format('d/m/Y H:i'),
         ]);
 
         session(['operator.slot_updates' => $updates]);

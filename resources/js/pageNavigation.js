@@ -2,6 +2,7 @@ import gsap from 'gsap';
 import { animate } from 'motion';
 
 const prefetchedUrls = new Set();
+const transitionDestinationKey = 'saji:page-transition-destination';
 const loadingScreen = document.querySelector('[data-page-loading]');
 const pageContent = document.querySelector('.operator-content');
 const motionStyles = getComputedStyle(document.documentElement);
@@ -10,7 +11,6 @@ const pageDuration = toSeconds('--motion-page-duration', 250);
 const enterDuration = toSeconds('--motion-enter-duration', 500);
 const dropdownDuration = toSeconds('--motion-dropdown-duration', 200);
 const motionRise = Number.parseFloat(motionStyles.getPropertyValue('--motion-rise')) || 4;
-const loadingDelay = Number.parseFloat(motionStyles.getPropertyValue('--motion-loading-delay')) || 150;
 const minimumLoadingDuration = Number.parseFloat(motionStyles.getPropertyValue('--motion-loading-min-duration')) || 180;
 
 function getMotionTargets() {
@@ -111,39 +111,35 @@ document.addEventListener('click', (event) => {
     }
 
     event.preventDefault();
+    try {
+        window.sessionStorage.setItem(transitionDestinationKey, destination.href);
+    } catch (error) {
+        console.error('Could not retain the loading skeleton for the destination page.', error);
+    }
     pageContent.setAttribute('aria-busy', 'true');
     window.dispatchEvent(new Event('operator:page-transition-start'));
     document.documentElement.classList.add('page-scroll-locked');
     window.scrollTo(0, 0);
-    let skeletonShownAt = 0;
-    const showSkeletonTimer = window.setTimeout(() => {
-        skeletonShownAt = performance.now();
-        loadingScreen.hidden = false;
-        loadingScreen.setAttribute('aria-hidden', 'false');
-        animate(loadingScreen, { opacity: [0, 1] }, {
-            duration: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? toSeconds('--motion-reduced-duration', 120) : dropdownDuration,
-            ease: 'easeOut',
-        });
-    }, loadingDelay);
+    const skeletonShownAt = performance.now();
+    loadingScreen.hidden = false;
+    loadingScreen.setAttribute('aria-hidden', 'false');
     try {
         const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        animate(loadingScreen, { opacity: [0, 1] }, {
+            duration: reduced ? toSeconds('--motion-reduced-duration', 120) : dropdownDuration,
+            ease: 'easeOut',
+        });
         gsap.to(getMotionTargets(), {
             opacity: 0,
             y: reduced ? 0 : -motionRise * 2,
             duration: reduced ? toSeconds('--motion-reduced-duration', 120) : pageDuration,
             ease: 'power1.in',
             onComplete: () => {
-                if (!skeletonShownAt) {
-                    window.clearTimeout(showSkeletonTimer);
-                    window.location.assign(destination.href);
-                    return;
-                }
                 const visibleDuration = performance.now() - skeletonShownAt;
                 window.setTimeout(() => window.location.assign(destination.href), Math.max(0, minimumLoadingDuration - visibleDuration));
             },
         });
     } catch (error) {
-        window.clearTimeout(showSkeletonTimer);
         console.error('Page transition failed; navigating without animation.', error);
         window.location.assign(destination.href);
     }
@@ -154,20 +150,47 @@ window.addEventListener('pageshow', () => {
         return;
     }
 
-    loadingScreen.hidden = true;
-    loadingScreen.setAttribute('aria-hidden', 'true');
-    pageContent.removeAttribute('aria-busy');
+    let isIncomingTransition = false;
+    try {
+        const pendingDestination = window.sessionStorage.getItem(transitionDestinationKey);
+        isIncomingTransition = pendingDestination === window.location.href;
+        if (pendingDestination) {
+            window.sessionStorage.removeItem(transitionDestinationKey);
+        }
+    } catch (error) {
+        console.error('Could not restore the loading skeleton state.', error);
+    }
+
+    loadingScreen.hidden = !isIncomingTransition;
+    loadingScreen.setAttribute('aria-hidden', String(!isIncomingTransition));
+    if (isIncomingTransition) {
+        pageContent.setAttribute('aria-busy', 'true');
+    } else {
+        pageContent.removeAttribute('aria-busy');
+    }
     document.documentElement.classList.remove('page-scroll-locked');
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        const skeletonShownAt = performance.now();
     window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
-    getMotionTargets().forEach((target) => {
-        animate(target, {
+        const animations = getMotionTargets().map((target) => animate(target, {
             opacity: [0, 1],
             y: reduced ? [0, 0] : [motionRise * 2.5, 0],
         }, {
             duration: reduced ? toSeconds('--motion-reduced-duration', 120) : enterDuration,
             ease: 'easeOut',
-        });
-    });
+        }));
+
+    if (isIncomingTransition) {
+        const finishTransition = () => {
+            const visibleDuration = performance.now() - skeletonShownAt;
+            window.setTimeout(() => {
+                loadingScreen.hidden = true;
+                loadingScreen.setAttribute('aria-hidden', 'true');
+                pageContent.removeAttribute('aria-busy');
+            }, Math.max(0, minimumLoadingDuration - visibleDuration));
+        };
+        Promise.all(animations.map((animation) => animation.finished))
+            .then(finishTransition, finishTransition);
+    }
 });
 

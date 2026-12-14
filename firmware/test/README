@@ -1,0 +1,16 @@
+apabila sebelumnya belum pernah melakukan testing sensor suhu, lakukan ini:
+1. ubah/ganti .env ke yang baru dengan copy paste yang ada pada .env.example
+2. Gunakan nama database baru pada .env (tanya anggota lain)
+3. lakukan php artisan migrate karena terdapat data migration baru
+4. 
+
+CARA TESTING:
+1. sesuaikan BOT pada .env agar dapat mengirim notifikasi lewat telegram (opsional)
+2. jalankan perintah & "C:\Program Files\Mosquitto\mosquitto.exe" -c "C:\Program Files\Mosquitto\mosquitto.conf" -v pada terminal
+3. cek IPv4 perangkat yang lagi digunakan dengan perintah ipconfig pada terminal
+4. Masukan IPv4 yang sudah di cek ke main.cpp
+5. Sesuaikan Koneksi yang sedang digunakan perangkat (wifi dan pw)
+6. lakukan Upload di PlatformIO
+7. Nyalakan XAMPP lalu jalankan php artisan mqtt:listen-temp pada terminal project Laravel
+
+

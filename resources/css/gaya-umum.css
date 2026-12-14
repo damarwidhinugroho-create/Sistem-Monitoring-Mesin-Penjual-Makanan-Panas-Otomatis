@@ -2123,7 +2123,6 @@ button:focus-visible, a:focus-visible, input:focus-visible {
         width: auto;
     }
 
-    .operator-header__live,
     .operator-header__breadcrumb {
         display: none;
     }

@@ -5,6 +5,7 @@ import './customSelect';
 import './pageNavigation';
 import './dashboardSkeleton';
 import './riwayatAlert';
+import './salesFilter';
 import './laporanPenjualan';
 import './inventorySlots';
 import './inventoryTables';
@@ -81,15 +82,17 @@ document.querySelectorAll('canvas[data-chart-type]').forEach((canvas) => {
     const values = JSON.parse(canvas.dataset.chartValues ?? '[]');
     const secondary = JSON.parse(canvas.dataset.chartSecondary ?? '[]');
     const isLine = canvas.dataset.chartType === 'line';
+    const maxValue = values.reduce((maximum, value) => Math.max(maximum, Number(value) || 0), 0);
     const highlightLatest = canvas.dataset.chartHighlightLatest === 'true';
     const primaryChartColor = isLine ? colors.brand : colors.bar;
     const datasets = [{
         data: values,
         borderColor: primaryChartColor,
         backgroundColor: isLine ? 'transparent' : getBarBackground(values, highlightLatest),
-        borderWidth: 1.5,
-        pointRadius: 0,
-        pointHoverRadius: 2,
+        borderWidth: isLine ? 2 : 1.5,
+        pointRadius: isLine ? 2 : 0,
+        pointHoverRadius: isLine ? 4 : 2,
+        spanGaps: isLine,
         tension: 0.35,
         borderRadius: 0,
         categoryPercentage: 0.62,
@@ -155,19 +158,22 @@ document.querySelectorAll('canvas[data-chart-type]').forEach((canvas) => {
                 },
                 y: {
                     beginAtZero: !isLine,
-                    min: canvas.dataset.chartValueFormat === 'temperature' ? 50 : undefined,
-                    max: canvas.dataset.chartValueFormat === 'temperature' ? 70 : undefined,
                     grid: { color: colors.border, drawTicks: false },
                     border: { display: false },
                     ticks: {
                         display: true,
-                        count: 4,
-                        stepSize: canvas.dataset.chartValueFormat === 'temperature' ? 5 : undefined,
+                        count: isLine ? 4 : undefined,
+                        autoSkip: true,
+                        maxTicksLimit: 5,
+                        precision: 0,
+                        stepSize: !isLine && maxValue <= 1 ? 1 : undefined,
                         color: colors.muted,
                         font: { size: 12 },
                         callback: canvas.dataset.chartValueFormat === 'temperature'
                             ? (value) => `${Number(value).toLocaleString('id-ID', { maximumFractionDigits: 1 })} °C`
-                            : undefined,
+                            : canvas.dataset.chartValueFormat === 'currency'
+                                ? (value) => formatCurrency(value)
+                                : undefined,
                     },
                 },
             },
@@ -182,6 +188,141 @@ document.querySelectorAll('canvas[data-chart-type]').forEach((canvas) => {
 });
 
 updateChartColors();
+
+const temperatureRefresh = document.querySelector('[data-temperature-refresh-url]');
+
+if (temperatureRefresh) {
+    const temperatureCard = temperatureRefresh.querySelector('[data-temperature-reading]');
+    const temperatureCanvas = document.getElementById('dashboard-temperature-chart');
+    const temperatureChart = temperatureCanvas ? charts.get(temperatureCanvas.id) : null;
+    const refreshInterval = Number(temperatureRefresh.dataset.temperatureRefreshInterval);
+    const dashboardClock = document.querySelector('[data-dashboard-clock]');
+    const temperatureAlert = temperatureRefresh.querySelector('[data-temperature-alert]');
+    const fullDateFormatter = new Intl.DateTimeFormat('id-ID', {
+        weekday: 'long',
+        day: '2-digit',
+        month: 'long',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        hourCycle: 'h23',
+        timeZone: 'Asia/Jakarta',
+    });
+    let refreshInProgress = false;
+    let temperatureIsStale = temperatureCard?.dataset.temperatureIsStale === 'true';
+    let lastTemperatureRecordedAt = temperatureCard?.dataset.temperatureLastReading ?? '';
+
+    const dateParts = (formatter, date) => Object.fromEntries(
+        formatter.formatToParts(date).map(({ type, value }) => [type, value]),
+    );
+
+    const updateDashboardClock = () => {
+        const now = new Date();
+        const fullDate = dateParts(fullDateFormatter, now);
+
+        if (dashboardClock) {
+            dashboardClock.dateTime = now.toISOString();
+            dashboardClock.textContent = `Waktu saat ini ${fullDate.weekday}, ${fullDate.day} ${fullDate.month} ${fullDate.year} · ${fullDate.hour}.${fullDate.minute} WIB`;
+        }
+    };
+
+    const updateTemperatureMeta = () => {
+        if (!temperatureCard) {
+            return;
+        }
+
+        const detail = temperatureCard.querySelector('.stat-card__detail');
+        let meta = detail?.querySelector('.stat-card__detail-meta');
+
+        if (detail) {
+            if (!meta) {
+                meta = document.createElement('span');
+                meta.className = 'stat-card__detail-meta';
+                detail.append(meta);
+            }
+
+            meta.textContent = [
+                temperatureCard.dataset.temperatureDeviceId,
+                lastTemperatureRecordedAt || 'Belum ada data sensor',
+            ].filter(Boolean).join(' · ');
+        }
+    };
+
+    updateDashboardClock();
+    updateTemperatureMeta();
+    window.setInterval(updateDashboardClock, 1000);
+
+    const refreshTemperature = async () => {
+        if (refreshInProgress || document.hidden) {
+            return;
+        }
+
+        refreshInProgress = true;
+
+        try {
+            const response = await fetch(temperatureRefresh.dataset.temperatureRefreshUrl, {
+                cache: 'no-store',
+                headers: { Accept: 'application/json' },
+            });
+
+            if (!response.ok) {
+                throw new Error(`Pembaruan suhu gagal (${response.status}).`);
+            }
+
+            const temperature = await response.json();
+            const hasReading = temperature.value !== null && Number.isFinite(Number(temperature.value));
+
+            if (temperatureCard) {
+                const value = temperatureCard.querySelector('.stat-card__value');
+                const detail = temperatureCard.querySelector('.stat-card__detail');
+                const status = detail?.querySelector('span:not(.stat-card__detail-meta)');
+
+                if (value) {
+                    value.textContent = hasReading
+                        ? `${Number(temperature.value).toLocaleString('id-ID', {
+                            minimumFractionDigits: 1,
+                            maximumFractionDigits: 1,
+                        })} °C`
+                        : '—';
+                }
+                if (status) {
+                    status.textContent = temperature.status;
+                }
+                temperatureCard.dataset.temperatureDeviceId = temperature.device_id ?? '';
+                temperatureIsStale = temperature.is_stale === true;
+                lastTemperatureRecordedAt = temperature.recorded_at ?? '';
+                temperatureCard.dataset.temperatureIsStale = String(temperatureIsStale);
+                temperatureCard.dataset.temperatureLastReading = lastTemperatureRecordedAt;
+                updateTemperatureMeta();
+            }
+
+            const emptyMessage = temperatureRefresh.querySelector('[data-temperature-empty]');
+            if (emptyMessage) {
+                emptyMessage.hidden = Boolean(temperature.recorded_at);
+            }
+
+            if (temperatureAlert) {
+                temperatureAlert.hidden = !temperatureIsStale;
+            }
+
+            if (temperatureChart && Array.isArray(temperature.chart?.labels) && Array.isArray(temperature.chart?.values)) {
+                temperatureCanvas.dataset.chartLabels = JSON.stringify(temperature.chart.labels);
+                temperatureCanvas.dataset.chartValues = JSON.stringify(temperature.chart.values);
+                temperatureChart.data.labels = temperature.chart.labels;
+                temperatureChart.data.datasets[0].data = temperature.chart.values;
+                temperatureChart.update(reduceMotion ? 'none' : undefined);
+            }
+        } catch (error) {
+            console.error('Gagal memperbarui data suhu perangkat IoT.', error);
+        } finally {
+            refreshInProgress = false;
+        }
+    };
+
+    if (Number.isFinite(refreshInterval) && refreshInterval > 0) {
+        window.setInterval(refreshTemperature, refreshInterval);
+    }
+}
 
 document.querySelectorAll('[data-chart-period]').forEach((button) => {
     button.addEventListener('click', () => {
@@ -271,11 +412,10 @@ if (slotDialog) {
     const slotProduct = slotDialog.querySelector('[data-slot-product]');
     const slotPrice = slotDialog.querySelector('[data-slot-price]');
     const stockInput = slotDialog.querySelector('[name="stock"]');
-    const filledAtInput = slotDialog.querySelector('[name="filled_at"]');
 
     document.querySelectorAll('[data-open-slot]').forEach((button) => {
         button.addEventListener('click', () => {
-            if (!slotForm || !slotTitle || !slotId || !slotProduct || !slotPrice || !stockInput || !filledAtInput) {
+            if (!slotForm || !slotTitle || !slotId || !slotProduct || !slotPrice || !stockInput) {
                 return;
             }
 
@@ -286,7 +426,6 @@ if (slotDialog) {
             slotPrice.textContent = button.dataset.slotPrice;
             stockInput.value = button.dataset.slotStock;
             stockInput.max = button.dataset.slotCapacity;
-            filledAtInput.value = button.dataset.filledAt;
             slotDialog.showModal();
         });
     });

@@ -10,9 +10,22 @@ class SalesPeriodRequest extends FormRequest
 {
     protected function prepareForValidation(): void
     {
-        if (! $this->query->has('period')) {
-            $this->merge(['period' => SalesPeriod::Jam->value]);
+        $period = $this->query->get('period');
+
+        if (! is_string($period) || trim($period) === '') {
+            $this->merge(['period' => SalesPeriod::Hari->value]);
+
+            return;
         }
+
+        $period = match (strtolower(trim($period))) {
+            'hourly' => SalesPeriod::Jam->value,
+            'daily' => SalesPeriod::Hari->value,
+            'weekly' => SalesPeriod::Minggu->value,
+            default => $period,
+        };
+
+        $this->merge(['period' => $period]);
     }
 
     public function authorize(): bool
@@ -22,6 +35,9 @@ class SalesPeriodRequest extends FormRequest
 
     public function rules(): array
     {
-        return ['period' => ['required', 'string', Rule::enum(SalesPeriod::class)]];
+        return [
+            'period' => ['required', 'string', Rule::enum(SalesPeriod::class)],
+            'order_code' => ['nullable', 'string', 'max:100'],
+        ];
     }
 }

@@ -130,6 +130,10 @@
     color: var(--text-secondary);
 }
 
+.dashboard__summary-card[data-temperature-is-stale="true"] .stat-card__detail > span:first-child {
+    color: var(--critical);
+}
+
 .dashboard__life {
     margin-top: 20px;
 }
@@ -510,7 +514,7 @@
     color: var(--safe);
 }
 
-.dashboard__slot--kritis {
+.dashboard__slot--rendah {
     border-color: var(--warning-border);
     background: var(--warning-light);
     color: var(--warning-text);
@@ -552,7 +556,7 @@
     color: var(--safe);
 }
 
-.dashboard__legend-marker--kritis {
+.dashboard__legend-marker--rendah {
     background: var(--warning);
     color: var(--warning);
 }

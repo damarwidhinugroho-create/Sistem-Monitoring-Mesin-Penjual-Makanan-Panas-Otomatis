@@ -55,6 +55,26 @@
     box-shadow: 4px 4px 0 var(--brand-primary);
 }
 
+.sales__chart-canvas {
+    height: 260px !important;
+}
+
+.sales__empty-state {
+    display: grid;
+    min-height: 180px;
+    align-content: center;
+    margin: 0;
+    color: var(--text-secondary);
+    text-align: center;
+}
+
+.sales__table-empty {
+    padding: var(--space-4) var(--space-md) !important;
+    color: var(--text-secondary);
+    text-align: center;
+    white-space: normal !important;
+}
+
 .sales__products {
     margin-bottom: var(--space-lg);
     overflow: hidden;
