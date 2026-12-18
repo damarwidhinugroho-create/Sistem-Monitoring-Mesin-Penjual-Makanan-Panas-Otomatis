@@ -281,6 +281,20 @@ loginForm?.addEventListener('submit', async (event) => {
             redirect: 'follow',
         });
         const url = new URL(response.url);
+        if (response.headers.get('content-type')?.includes('application/json')) {
+            const result = await response.json();
+            const destination = typeof result.redirect === 'string'
+                ? new URL(result.redirect, window.location.href)
+                : null;
+
+            if (!response.ok || !destination || destination.origin !== window.location.origin) {
+                throw new Error('Respons login tidak berisi tujuan yang valid.');
+            }
+
+            transitionAfterLogin(destination.pathname + destination.search);
+            return;
+        }
+
         if (url.pathname === '/login' || response.redirected && url.pathname === '/login') {
             let message = 'Username atau password tidak sesuai.';
             if (typeof response.text === 'function') {

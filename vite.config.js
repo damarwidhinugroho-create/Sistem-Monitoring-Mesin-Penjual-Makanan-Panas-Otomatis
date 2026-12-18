@@ -15,6 +15,7 @@ export default defineConfig({
                 'resources/css/laporan.css',
                 'resources/css/login.css',
                 'resources/js/app.js',
+                'resources/js/pageNavigation.js',
                 'resources/js/pageMotion.js',
             ],
             refresh: true,

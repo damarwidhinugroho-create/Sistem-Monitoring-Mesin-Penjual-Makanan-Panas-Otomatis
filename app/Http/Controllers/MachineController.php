@@ -2,26 +2,41 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\MachineStatus;
+use App\Models\TemperatureLog;
 use Illuminate\Contracts\View\View;
 
 class MachineController extends Controller
 {
     public function __invoke(ApiController $api): View
     {
-        $machineStatus = $api->getMachineStatus();
+        $machineData = $api->getMachineDetails();
+        $machineStatus = $machineData['status'];
+        $latestTemperature = TemperatureLog::query()->latest('recorded_at')->first();
+        $sensorIsOnline = $latestTemperature !== null
+            && $latestTemperature->recorded_at->gt(now('UTC')->subMinutes(TemperatureLog::STALE_AFTER_MINUTES));
+        $sensorStatus = $sensorIsOnline ? MachineStatus::Online : MachineStatus::Offline;
+        $temperatureUpdatedAt = $latestTemperature?->recorded_at
+            ?->copy()
+            ->timezone('Asia/Jakarta')
+            ->locale('id')
+            ->translatedFormat('d M Y, H:i:s');
+        $temperatureUpdatedAt = $temperatureUpdatedAt !== null
+            ? $temperatureUpdatedAt.' WIB'
+            : null;
 
         return view('pages.detail_mesin', [
             'machineStatus' => $machineStatus,
             'machine' => [
                 'status' => $machineStatus,
                 'details' => [
-                    'machine_id' => 'VM - 001',
-                    'location' => 'Sonoan sikit',
-                    'wifi' => 'Terhubung',
-                    'last_online' => '18:45:21',
-                    'last_update' => '18:45:21',
-                    'updated_at' => '15 Sep 2026, 18:45 WIB',
-                    'temperature' => '62°C',
+                    'machine_id' => $machineData['id'],
+                    'name' => $machineData['name'],
+                    'location' => $machineData['location'],
+                    'sensor_status' => $sensorStatus,
+                    'temperature' => $latestTemperature?->temperature,
+                    'temperature_updated_at' => $temperatureUpdatedAt ?? 'Belum ada data',
+                    'updated_at' => $temperatureUpdatedAt ?? 'Belum ada data sensor IoT',
                     'cabinet_temperature' => 'Suhu Cabinet Sekarang Aman +60C',
                     'slots' => '3 slot aktif',
                     'payment' => 'Qris',

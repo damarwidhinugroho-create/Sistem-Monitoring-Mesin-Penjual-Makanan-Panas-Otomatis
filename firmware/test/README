@@ -1,6 +1,7 @@
 apabila sebelumnya belum pernah melakukan testing sensor suhu, lakukan ini:
 1. ubah/ganti .env ke yang baru dengan copy paste yang ada pada .env.example
 2. Gunakan nama database baru pada .env (tanya anggota lain)
+3. 
 3. lakukan php artisan migrate karena terdapat data migration baru
 4. 
 

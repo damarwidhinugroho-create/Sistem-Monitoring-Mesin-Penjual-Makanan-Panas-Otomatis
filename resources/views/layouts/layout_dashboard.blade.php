@@ -8,7 +8,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-    @vite(['resources/css/gaya-umum.css', 'resources/js/app.js'])
+    @vite(['resources/css/gaya-umum.css', 'resources/js/app.js', 'resources/js/pageNavigation.js'])
     @vite('resources/js/pageMotion.js')
     @stack('styles')
 </head>
@@ -31,10 +31,17 @@
                     </div>
                 </div>
                 <div class="operator-header__tools">
-                    <span class="operator-header__live"><i aria-hidden="true"></i> Online</span>
+                    <span class="operator-header__live operator-header__live--{{ $machineStatus->value }}">
+                        <i aria-hidden="true"></i> {{ $machineStatus->label() }}
+                    </span>
                     <a class="operator-header__notification" href="{{ route('alerts') }}" aria-label="Lihat History Alert">
                         <x-ikon name="bell" />
                     </a>
+                    <button class="button button--secondary" type="button" data-alert-notification-enable
+                        data-feed-url="{{ route('alerts.notifications') }}"
+                        data-alerts-url="{{ route('alerts') }}"
+                        title="Minta izin notifikasi sistem dan aktifkan bunyi alert"
+                        aria-live="polite">Aktifkan notifikasi</button>
                     <span class="operator-header__user">
                         <span class="operator-header__avatar">B</span>
                         <span>Budi</span>

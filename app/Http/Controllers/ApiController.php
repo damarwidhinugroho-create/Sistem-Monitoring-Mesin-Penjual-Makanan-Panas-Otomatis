@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Enums\MachineStatus;
+use App\Models\Sale;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\Cache;
@@ -43,6 +44,47 @@ class ApiController extends Controller
     public function getMachineStatus(): MachineStatus
     {
         return $this->machineStatusFromRows($this->fetchRows());
+    }
+
+    /**
+     * @return array{id: int, name: string, location: string, status: MachineStatus}
+     *
+     * @throws ConnectionException
+     */
+    public function getMachineDetails(): array
+    {
+        $apiUrl = $this->machinesApiUrl();
+        $cacheKey = 'vending.machine.'.hash('sha256', $apiUrl);
+        $staleCacheKey = $cacheKey.'.last-known-good';
+
+        try {
+            return Cache::flexible($cacheKey, [15, 300], function () use ($apiUrl, $staleCacheKey): array {
+                $response = Http::acceptJson()
+                    ->withToken(Sale::apiAccessToken())
+                    ->timeout(20)
+                    ->get($apiUrl);
+
+                if ($response->status() === 401) {
+                    $response = Http::acceptJson()
+                        ->withToken(Sale::apiAccessToken(true))
+                        ->timeout(20)
+                        ->get($apiUrl);
+                }
+
+                $machine = $this->machineDetailsFromPayload($response->throw()->json());
+                Cache::put($staleCacheKey, $machine, now()->addMinutes(15));
+
+                return $machine;
+            });
+        } catch (ConnectionException|RequestException $exception) {
+            $lastKnownMachine = Cache::get($staleCacheKey);
+
+            if (is_array($lastKnownMachine)) {
+                return $lastKnownMachine;
+            }
+
+            throw $exception;
+        }
     }
 
     /**
@@ -101,6 +143,66 @@ class ApiController extends Controller
         return str_ends_with($apiUrl, '/api/v1')
             ? $apiUrl.'/inventory'
             : $apiUrl;
+    }
+
+    private function machinesApiUrl(): string
+    {
+        $inventoryApiUrl = $this->inventoryApiUrl();
+
+        if (! str_ends_with($inventoryApiUrl, '/inventory')) {
+            throw new RuntimeException('API_VENDING_URL harus menunjuk ke base API atau endpoint inventory.');
+        }
+
+        return substr($inventoryApiUrl, 0, -strlen('/inventory')).'/machines';
+    }
+
+    /**
+     * @return array{id: int, name: string, location: string, status: MachineStatus}
+     */
+    private function machineDetailsFromPayload(mixed $payload): array
+    {
+        if (! is_array($payload)) {
+            throw new UnexpectedValueException('Respons API machines harus berbentuk object JSON.');
+        }
+
+        $rows = data_get($payload, 'data.machines')
+            ?? data_get($payload, 'data.machine')
+            ?? data_get($payload, 'machines')
+            ?? data_get($payload, 'data')
+            ?? $payload;
+
+        if (! is_array($rows)) {
+            throw new UnexpectedValueException('Respons API machines harus memuat data berbentuk array atau object.');
+        }
+
+        if (array_key_exists('id', $rows)) {
+            $rows = [$rows];
+        }
+
+        foreach ($rows as $row) {
+            if (! is_array($row) || ! is_numeric($row['id'] ?? null) || (int) $row['id'] !== self::MACHINE_ID) {
+                continue;
+            }
+
+            $name = $row['name'] ?? null;
+            $location = $row['location'] ?? null;
+            $status = $row['status'] ?? null;
+
+            if (! is_string($name) || trim($name) === ''
+                || ! is_string($location) || trim($location) === ''
+                || ! is_string($status) || trim($status) === '') {
+                throw new UnexpectedValueException('Data mesin ID 3 harus memiliki name, location, dan status.');
+            }
+
+            return [
+                'id' => self::MACHINE_ID,
+                'name' => $name,
+                'location' => $location,
+                'status' => MachineStatus::fromApiStatus($status),
+            ];
+        }
+
+        throw new UnexpectedValueException('Data mesin ID 3 tidak ditemukan pada respons API machines.');
     }
 
     private function normalizeInventory(array $rows): array

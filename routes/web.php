@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AlertController;
+use App\Http\Controllers\AlertNotificationController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\InventoryController;
@@ -27,10 +28,6 @@ Route::middleware('auth:operator')->group(function (): void {
     Route::get('/sales', SalesController::class)->name('sales');
     Route::get('/machine', MachineController::class)->name('machine');
     Route::get('/alerts', AlertController::class)->name('alerts');
+    Route::get('/alerts/notifications', AlertNotificationController::class)->name('alerts.notifications');
     Route::get('/reports', ReportController::class)->name('reports');
 });
-
-Route::view('/offline', 'errors.offline')->name('offline');
-Route::view('/maintenance', 'errors.503')->name('maintenance');
-Route::view('/server-error', 'errors.500')->name('server-error');
-Route::fallback(fn () => response()->view('errors.404', [], 404));

@@ -50,8 +50,8 @@
     --glass-border-strong: rgb(255 255 255 / 20%);
     --glass-shadow: 0 13px 15px rgb(0 0 0 / 22%);
     --white-glass-08: rgb(255 255 255 / 8%);
-    --motion-page-duration: 300ms;
-    --motion-enter-duration: 500ms;
+    --motion-page-duration: 140ms;
+    --motion-enter-duration: 240ms;
     --motion-color-duration: 180ms;
     --motion-reduced-duration: 120ms;
     --motion-ease: cubic-bezier(.22, 1, .36, 1);
@@ -64,7 +64,7 @@
     --motion-press-scale: .97;
     --motion-popover-scale: .95;
     --motion-loading-delay: 150ms;
-    --motion-loading-min-duration: 180ms;
+    --motion-loading-min-duration: 100ms;
     --motion-rise: 4px;
     --motion-shimmer-duration: 1800ms;
     --skeleton-base: #E5EAE4;

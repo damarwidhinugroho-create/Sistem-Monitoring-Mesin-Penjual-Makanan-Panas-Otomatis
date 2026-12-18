@@ -1,6 +1,10 @@
-import gsap from 'gsap';
-import { animate } from 'motion';
-
+const transitionAnimations = Promise.all([
+    import('gsap'),
+    import('motion'),
+]);
+transitionAnimations.catch((error) => {
+    console.error('Could not preload page transition animations.', error);
+});
 const prefetchedUrls = new Set();
 const transitionDestinationKey = 'saji:page-transition-destination';
 const loadingScreen = document.querySelector('[data-page-loading]');
@@ -123,7 +127,7 @@ document.addEventListener('click', (event) => {
     const skeletonShownAt = performance.now();
     loadingScreen.hidden = false;
     loadingScreen.setAttribute('aria-hidden', 'false');
-    try {
+    transitionAnimations.then(([{ default: gsap }, { animate }]) => {
         const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
         animate(loadingScreen, { opacity: [0, 1] }, {
             duration: reduced ? toSeconds('--motion-reduced-duration', 120) : dropdownDuration,
@@ -139,13 +143,13 @@ document.addEventListener('click', (event) => {
                 window.setTimeout(() => window.location.assign(destination.href), Math.max(0, minimumLoadingDuration - visibleDuration));
             },
         });
-    } catch (error) {
+    }).catch((error) => {
         console.error('Page transition failed; navigating without animation.', error);
         window.location.assign(destination.href);
-    }
+    });
 });
 
-window.addEventListener('pageshow', () => {
+function handlePageShow() {
     if (!loadingScreen || !pageContent) {
         return;
     }
@@ -170,15 +174,15 @@ window.addEventListener('pageshow', () => {
     }
     document.documentElement.classList.remove('page-scroll-locked');
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-        const skeletonShownAt = performance.now();
+    const skeletonShownAt = performance.now();
     window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
-        const animations = getMotionTargets().map((target) => animate(target, {
-            opacity: [0, 1],
-            y: reduced ? [0, 0] : [motionRise * 2.5, 0],
-        }, {
-            duration: reduced ? toSeconds('--motion-reduced-duration', 120) : enterDuration,
-            ease: 'easeOut',
-        }));
+    const animations = getMotionTargets().map((target) => animate(target, {
+        opacity: [0, 1],
+        y: reduced ? [0, 0] : [motionRise * 2.5, 0],
+    }, {
+        duration: reduced ? toSeconds('--motion-reduced-duration', 120) : enterDuration,
+        ease: 'easeOut',
+    }));
 
     if (isIncomingTransition) {
         const finishTransition = () => {
@@ -192,5 +196,8 @@ window.addEventListener('pageshow', () => {
         Promise.all(animations.map((animation) => animation.finished))
             .then(finishTransition, finishTransition);
     }
-});
+}
+
+window.addEventListener('pageshow', handlePageShow);
+handlePageShow();
 

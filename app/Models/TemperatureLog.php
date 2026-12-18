@@ -6,6 +6,8 @@ use Illuminate\Database\Eloquent\Model;
 
 class TemperatureLog extends Model
 {
+    public const STALE_AFTER_MINUTES = 3;
+
     protected $fillable = [
         'device_id',
         'temperature',

@@ -1,138 +1,292 @@
+
 #include <Arduino.h>
 #include <WiFi.h>
 #include <PubSubClient.h>
 #include <ArduinoJson.h>
 #include <DHT.h>
 
-// --- Konfigurasi Wi-Fi & MQTT ---
-const char* WIFI_SSID = "CHERRY"; // setel ini berdasarkan wifi yang lagi dipake
-const char* WIFI_PASSWORD = "2122260315"; // ini juga
+// KONFIGURASI WI-FI & MQTT
 
-const char* MQTT_SERVER = "192.168.100.51"; // Ganti dengan IPv4 laptop tempat broker jalan
+const char* WIFI_SSID = "Polibatam TA L12";
+const char* WIFI_PASSWORD = "";
+
+const char* MQTT_SERVER = "10.127.236.233";
 const int MQTT_PORT = 1883;
 const char* MQTT_TOPIC = "vending/temp/telemetry";
 const char* DEVICE_ID = "ESP32-vending-politeknik";
 
-// --- Pin Sensor & LED ---
-#define DHTPIN 15               // D15 (GPIO 15) - pin DATA DHT22
+// KONFIGURASI SENSOR & PIN
+
+#define DHTPIN 15
 #define DHTTYPE DHT22
 
-// D4 (GPIO 4) = LED Hijau, D5 (GPIO 5) = LED Merah
 const int PIN_JALUR_MERAH = 5;
 const int PIN_JALUR_HIJAU = 4;
+const int PIN_BUZZER = 18;
+
+// KONFIGURASI SISTEM
 
 const float BATAS_SUHU = 31.0;
 const unsigned long INTERVAL_KIRIM_MS = 5000;
+const unsigned long INTERVAL_BUZZER_MS = 500;
+const unsigned long INTERVAL_WIFI_MS = 5000;
+const unsigned long INTERVAL_MQTT_MS = 3000;
+
+const int FREKUENSI_BUZZER = 2000;
 
 DHT dht(DHTPIN, DHTTYPE);
+
 WiFiClient espClient;
 PubSubClient mqttClient(espClient);
 
-bool merahMenyala = false;
 unsigned long lastPublishMs = 0;
+unsigned long lastWiFiAttemptMs = 0;
+unsigned long lastMqttAttemptMs = 0;
+unsigned long lastBuzzerMs = 0;
+
+bool buzzerState = false;
+bool kondisiSuhuRendah = false;
+bool dataSuhuValid = false;
+
+float suhuTerakhir = 0;
+
+// INDIKATOR LED
 
 void setIndikatorMerah() {
   digitalWrite(PIN_JALUR_MERAH, HIGH);
   digitalWrite(PIN_JALUR_HIJAU, LOW);
-  merahMenyala = true;
 }
 
 void setIndikatorHijau() {
   digitalWrite(PIN_JALUR_MERAH, LOW);
   digitalWrite(PIN_JALUR_HIJAU, HIGH);
-  merahMenyala = false;
 }
 
-void connectWiFi() {
-  if (WiFi.status() == WL_CONNECTED) return;
+// PASSIVE BUZZER
 
-  Serial.print("Menghubungkan ke Wi-Fi");
-  WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
-  while (WiFi.status() != WL_CONNECTED) {
-    delay(500);
-    Serial.print(".");
+void buzzerON() {
+  ledcWriteTone(0, FREKUENSI_BUZZER);
+}
+
+void buzzerOFF() {
+  ledcWriteTone(0, 0);
+}
+
+void kontrolBuzzer() {
+  if (!dataSuhuValid || !kondisiSuhuRendah) {
+    buzzerOFF();
+    buzzerState = false;
+    return;
   }
-  Serial.println();
-  Serial.print("Wi-Fi terhubung! IP ESP32: ");
-  Serial.println(WiFi.localIP());
-}
 
-void connectMqtt() {
-  while (!mqttClient.connected()) {
-    Serial.print("Menghubungkan ke MQTT Broker...");
-    String clientId = String(DEVICE_ID) + "-" + String(random(0xffff), HEX);
-    if (mqttClient.connect(clientId.c_str())) {
-      Serial.println(" terhubung!");
+  unsigned long now = millis();
+
+  if (now - lastBuzzerMs >= INTERVAL_BUZZER_MS) {
+    lastBuzzerMs = now;
+    buzzerState = !buzzerState;
+
+    if (buzzerState) {
+      buzzerON();
     } else {
-      Serial.print(" gagal, rc=");
-      Serial.print(mqttClient.state());
-      Serial.println(" coba lagi 3 detik...");
-      delay(3000);
+      buzzerOFF();
     }
   }
 }
 
-void setup() {
-  Serial.begin(115200);
-  dht.begin();
+// KONEKSI WI-FI
 
-  pinMode(PIN_JALUR_MERAH, OUTPUT);
-  pinMode(PIN_JALUR_HIJAU, OUTPUT);
-  digitalWrite(PIN_JALUR_MERAH, LOW);
-  digitalWrite(PIN_JALUR_HIJAU, LOW);
+void connectWiFi() {
+  Serial.print("MAC ESP32: ");
+  Serial.println(WiFi.macAddress());
 
-  connectWiFi();
-  mqttClient.setServer(MQTT_SERVER, MQTT_PORT);
+  Serial.print("SSID yang digunakan: ");
+  Serial.println(WIFI_SSID);
+
+  WiFi.mode(WIFI_STA);
+  WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+
+  int percobaan = 0;
+
+  while (WiFi.status() != WL_CONNECTED && percobaan < 20) {
+    delay(500);
+    Serial.print(".");
+    percobaan++;
+  }
+
+  Serial.println();
+
+  if (WiFi.status() == WL_CONNECTED) {
+    Serial.println("Wi-Fi berhasil terhubung!");
+
+    Serial.print("IP ESP32: ");
+    Serial.println(WiFi.localIP());
+
+    Serial.print("Gateway ESP32: ");
+    Serial.println(WiFi.gatewayIP());
+
+    Serial.print("Subnet ESP32: ");
+    Serial.println(WiFi.subnetMask());
+
+  } else {
+    Serial.println("Wi-Fi GAGAL terhubung!");
+
+    Serial.print("Status Wi-Fi: ");
+    Serial.println(WiFi.status());
+  }
 }
 
-void loop() {
-  connectWiFi();
-  if (!mqttClient.connected()) {
-    connectMqtt();
-  }
-  mqttClient.loop();
+// KONEKSI MQTT
 
-  unsigned long now = millis();
-  if (now - lastPublishMs < INTERVAL_KIRIM_MS) {
+void connectMqtt() {
+  if (WiFi.status() != WL_CONNECTED) {
     return;
   }
-  lastPublishMs = now;
 
+  Serial.print("Menghubungkan ke MQTT Broker...");
+
+  String clientId = String(DEVICE_ID) + "-" +
+                    String(random(0xffff), HEX);
+
+  if (mqttClient.connect(clientId.c_str())) {
+    Serial.println(" terhubung!");
+  } else {
+    Serial.print(" gagal, rc=");
+    Serial.println(mqttClient.state());
+  }
+}
+
+// PEMBACAAN SENSOR DAN PENGIRIMAN MQTT
+
+void bacaSensorDanKirim() {
   float suhu = dht.readTemperature();
 
   if (isnan(suhu)) {
     Serial.println("Gagal baca DHT22!");
-    if (merahMenyala) {
-      setIndikatorMerah();
-    }
+    dataSuhuValid = false;
+    kondisiSuhuRendah = false;
+    buzzerOFF();
+    buzzerState = false;
     return;
   }
 
-  bool isLow = (suhu < BATAS_SUHU);
-  if (isLow) {
+  suhuTerakhir = suhu;
+  dataSuhuValid = true;
+
+  kondisiSuhuRendah = (suhu < BATAS_SUHU);
+
+  // INDIKATOR LED
+
+  if (kondisiSuhuRendah) {
     setIndikatorMerah();
   } else {
     setIndikatorHijau();
   }
 
+  // TAMPILKAN DATA SUHU
+
   Serial.print("Suhu saat ini: ");
   Serial.print(suhu, 1);
   Serial.print(" °C | Status: ");
-  Serial.println(isLow ? "LOW" : "NORMAL");
+  Serial.println(kondisiSuhuRendah ? "LOW" : "NORMAL");
+
+  // BUAT JSON
 
   JsonDocument doc;
+
   doc["device_id"] = DEVICE_ID;
   doc["temperature"] = suhu;
   doc["unit"] = "C";
-  doc["status"] = isLow ? "low" : "normal";
+  doc["status"] = kondisiSuhuRendah ? "low" : "normal";
 
   char payload[160];
+
   serializeJson(doc, payload, sizeof(payload));
 
-  bool terkirim = mqttClient.publish(MQTT_TOPIC, payload);
-  Serial.print("Publish ke [");
-  Serial.print(MQTT_TOPIC);
-  Serial.print("]: ");
-  Serial.print(payload);
-  Serial.println(terkirim ? " -> OK" : " -> GAGAL");
+  // KIRIM DATA MQTT
+
+  if (mqttClient.connected()) {
+    bool terkirim = mqttClient.publish(MQTT_TOPIC, payload);
+
+    Serial.print("Publish ke [");
+    Serial.print(MQTT_TOPIC);
+    Serial.print("]: ");
+    Serial.print(payload);
+
+    Serial.println(terkirim ? " -> OK" : " -> GAGAL");
+  }
+}
+
+// SETUP
+
+void setup() {
+  Serial.begin(115200);
+
+  dht.begin();
+
+  pinMode(PIN_JALUR_MERAH, OUTPUT);
+  pinMode(PIN_JALUR_HIJAU, OUTPUT);
+  pinMode(PIN_BUZZER, OUTPUT);
+
+  // PWM Passive Buzzer - ESP32 Core 2.x
+
+  ledcSetup(0, FREKUENSI_BUZZER, 8);
+  ledcAttachPin(PIN_BUZZER, 0);
+  ledcWriteTone(0, 0);
+
+  digitalWrite(PIN_JALUR_MERAH, LOW);
+  digitalWrite(PIN_JALUR_HIJAU, LOW);
+
+  mqttClient.setServer(MQTT_SERVER, MQTT_PORT);
+
+  connectWiFi();
+}
+
+// LOOP UTAMA
+
+void loop() {
+
+  unsigned long now = millis();
+
+  // KONTROL BUZZER BERJALAN TERUS
+
+  kontrolBuzzer();
+
+  // PERIKSA KONEKSI WI-FI
+
+  if (WiFi.status() != WL_CONNECTED) {
+
+    buzzerOFF();
+    buzzerState = false;
+
+    if (now - lastWiFiAttemptMs >= INTERVAL_WIFI_MS) {
+      lastWiFiAttemptMs = now;
+
+      Serial.println("Wi-Fi terputus. Mencoba koneksi ulang...");
+      connectWiFi();
+    }
+
+    return;
+  }
+
+  // PERIKSA KONEKSI MQTT
+
+  if (!mqttClient.connected()) {
+
+    if (now - lastMqttAttemptMs >= INTERVAL_MQTT_MS) {
+      lastMqttAttemptMs = now;
+      connectMqtt();
+    }
+
+    return;
+  }
+
+  mqttClient.loop();
+
+  // PEMBACAAN SENSOR DAN PENGIRIMAN DATA SETIAP 5 DETIK
+
+  if (now - lastPublishMs >= INTERVAL_KIRIM_MS) {
+    lastPublishMs = now;
+
+    bacaSensorDanKirim();
+  }
 }
