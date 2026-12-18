@@ -191,84 +191,6 @@ button:focus-visible, a:focus-visible, input:focus-visible {
     font-weight: 800;
 }
 
-.error-page {
-    min-height: 100vh;
-    display: grid;
-    place-items: center;
-    padding: 24px;
-    background:
-        radial-gradient(circle at 50% 20%, color-mix(in srgb, var(--brand-primary) 8%, transparent), transparent 35%),
-        var(--canvas);
-}
-
-.error-state {
-    width: min(560px, 100%);
-    text-align: center;
-    animation: reveal-enter 450ms var(--motion-ease) both;
-}
-
-.error-state__illustration {
-    position: relative;
-    display: grid;
-    width: 112px;
-    height: 112px;
-    place-items: center;
-    margin: 0 auto 24px;
-    border: 1px solid var(--border);
-    background: var(--card);
-    box-shadow: var(--surface-shadow);
-}
-
-.error-state__illustration strong {
-    color: var(--brand-primary);
-    font-size: 28px;
-}
-
-.error-state__illustration--warning strong { color: var(--warning-text); }
-.error-state__illustration--critical strong { color: var(--critical); }
-.error-state__illustration--offline strong { color: var(--text-muted); }
-
-.error-state__orbit {
-    position: absolute;
-    inset: 18px;
-    border: 2px dashed var(--sidebar-accent);
-    border-radius: 50%;
-    animation: button-spin 7s linear infinite;
-}
-
-.error-state__code {
-    margin: 0 0 10px;
-    color: var(--brand-primary);
-    font-size: var(--type-label);
-    font-weight: 800;
-    letter-spacing: .12em;
-}
-
-.error-state h1 {
-    margin: 0;
-    font-size: clamp(26px, 5vw, 38px);
-    line-height: 1.15;
-}
-
-.error-state > p:not(.error-state__code) {
-    margin: 14px auto 24px;
-    max-width: 460px;
-    color: var(--text-secondary);
-    line-height: 1.7;
-}
-
-.error-state__actions {
-    display: flex;
-    justify-content: center;
-    gap: 10px;
-}
-
-.error-state__actions .button {
-    min-width: 120px;
-    text-align: center;
-    text-decoration: none;
-}
-
 .dialog[open], .report-dialog[open] {
     animation: dialog-enter 260ms var(--motion-ease) both;
 }
@@ -1985,6 +1907,17 @@ button:focus-visible, a:focus-visible, input:focus-visible {
     border-radius: 50%;
     margin-right: 7px;
     background: var(--safe);
+}
+
+.operator-header__live--offline {
+    border-color: var(--critical);
+    background: var(--critical-light);
+    box-shadow: 2px 2px 0 var(--critical);
+    color: var(--critical);
+}
+
+.operator-header__live--offline i {
+    background: var(--critical);
 }
 
 .operator-header__machine,

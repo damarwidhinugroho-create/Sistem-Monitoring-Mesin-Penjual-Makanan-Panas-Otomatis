@@ -26,7 +26,20 @@ class OperatorPanelTest extends TestCase
         ]);
 
         $response->assertRedirect('/dashboard');
+        $this->assertSame('1', auth('operator')->id());
         $this->get('/dashboard')->assertOk()->assertSee('Dashboard');
+    }
+
+    public function test_ajax_operator_login_returns_a_destination_without_redirecting_to_dashboard(): void
+    {
+        $response = $this->withHeader('X-Requested-With', 'XMLHttpRequest')->post('/login', [
+            'username' => 'Budi',
+            'password' => 'budi123',
+        ]);
+
+        $response->assertOk()
+            ->assertJsonPath('redirect', route('dashboard'));
+        $this->assertSame('1', auth('operator')->id());
     }
 
     public function test_login_page_uses_the_saji_vending_machine_without_prefilled_credentials(): void
@@ -36,6 +49,7 @@ class OperatorPanelTest extends TestCase
             ->assertSee('Welcome back!')
             ->assertSee('MASUK KE DASHBOARD')
             ->assertSee('pageMotion-', false)
+            ->assertSee('data-login-transition hidden', false)
             ->assertSee('data-vending-machine', false)
             ->assertSee('SAJI!')
             ->assertDontSee('SMART WARM FOOD')
@@ -131,7 +145,15 @@ class OperatorPanelTest extends TestCase
                 ->assertSee('Online');
         }
         $this->get('/temperature')->assertNotFound();
-        $this->get('/machine')->assertOk()->assertSee('VM - 001')->assertSee('Online')->assertSee('pageMotion-', false);
+        $this->fakeMachineApi();
+        $this->get('/machine')
+            ->assertOk()
+            ->assertSee('Vending Machine Ptr')
+            ->assertSee('Sonoan Sikit')
+            ->assertSee('3')
+            ->assertSee('Online')
+            ->assertSee('pageMotion-', false);
+        Cache::forget('vending.sales.token');
         $this->get('/alerts')->assertOk()->assertSee('History Alert')->assertSee('Online')->assertSee('pageMotion-', false);
     }
 
@@ -466,9 +488,22 @@ class OperatorPanelTest extends TestCase
 
     public function test_offline_machine_inventory_is_not_displayed(): void
     {
-        config(['app.api_vending_url' => 'https://vending.example.test/api/inventory']);
+        $apiUrl = 'https://offline-machine.example.test/api/v1';
+        config([
+            'app.api_vending_url' => $apiUrl,
+            'app.api_vending_email' => 'machine-test@example.test',
+            'app.api_vending_password' => 'machine-test-password',
+        ]);
         Http::fake([
-            '*' => Http::response([
+            $apiUrl.'/auth/login' => Http::response([
+                'data' => ['token' => 'offline-machine-test-token'],
+            ], 200),
+            $apiUrl.'/machines' => Http::response([
+                'data' => [
+                    ['id' => 3, 'name' => 'Vending Machine Ptr', 'location' => 'Sonoan Sikit', 'status' => 'OFFLINE'],
+                ],
+            ], 200),
+            $apiUrl.'/inventory' => Http::response([
                 'data' => [
                     [
                         'machine' => [
@@ -490,6 +525,7 @@ class OperatorPanelTest extends TestCase
                     ],
                 ],
             ], 200),
+            '*' => Http::response(['data' => []], 200),
         ]);
 
         $this->post('/login', [
@@ -500,9 +536,51 @@ class OperatorPanelTest extends TestCase
         $this->get('/inventory')->assertOk()->assertDontSee('Produk Offline');
         $this->get('/dashboard')->assertOk()->assertDontSee('Produk Offline');
 
+        TemperatureLog::create([
+            'device_id' => 'ESP32-vending-politeknik',
+            'temperature' => 29.5,
+            'status' => 'low',
+            'recorded_at' => now('UTC')->subMinutes(4),
+        ]);
         $this->get('/machine')
             ->assertOk()
+            ->assertSee('operator-header__live--offline', false)
+            ->assertSee('badge--critical', false)
+            ->assertSee('29,5 °C')
             ->assertSee('Offline');
+        Cache::forget('vending.sales.token');
+    }
+
+    public function test_machine_page_uses_machine_three_details_and_reuses_the_cached_api_session(): void
+    {
+        $this->fakeMachineApi('ONLINE', 'machine-details.example.test');
+        TemperatureLog::create([
+            'device_id' => 'ESP32-vending-politeknik',
+            'temperature' => 36.5,
+            'status' => 'normal',
+            'recorded_at' => now('UTC')->subMinute(),
+        ]);
+        $this->post('/login', [
+            'username' => 'Budi',
+            'password' => 'budi123',
+        ]);
+
+        foreach (range(1, 2) as $_) {
+            $this->get('/machine')
+                ->assertOk()
+                ->assertSee('Vending Machine Ptr')
+                ->assertSee('Sonoan Sikit')
+                ->assertSee('3')
+                ->assertSee('operator-header__live--online', false)
+                ->assertSee('badge--safe', false)
+                ->assertSee('36,5 °C')
+                ->assertSee('Online');
+        }
+
+        Http::assertSentCount(2);
+        Http::assertSent(fn (Request $request): bool => str_ends_with($request->url(), '/machines')
+            && $request->hasHeader('Authorization', 'Bearer machine-test-token'));
+        Cache::forget('vending.sales.token');
     }
 
     public function test_api_controller_uses_the_configured_vending_url(): void
@@ -615,7 +693,11 @@ class OperatorPanelTest extends TestCase
 
     private function fakeInventoryApi(): void
     {
-        config(['app.api_vending_url' => 'https://vending.example.test/api/inventory']);
+        config([
+            'app.api_vending_url' => 'https://vending.example.test/api/inventory',
+            'app.api_vending_email' => null,
+            'app.api_vending_password' => null,
+        ]);
 
         Http::fake([
             '*' => Http::response([
@@ -665,6 +747,35 @@ class OperatorPanelTest extends TestCase
                         'last_restocked_at' => '2026-10-27T06:00:00.000000Z',
                         'product' => ['name' => 'Produk Mesin Lain', 'price' => '1000.00'],
                     ],
+                ],
+            ], 200),
+        ]);
+    }
+
+    private function fakeMachineApi(string $status = 'ONLINE', string $host = 'vending.example.test'): void
+    {
+        $apiUrl = 'https://'.$host.'/api/v1';
+        $machinesUrl = $apiUrl.'/machines';
+        $machineCacheKey = 'vending.machine.'.hash('sha256', $machinesUrl);
+
+        config([
+            'app.api_vending_url' => $apiUrl,
+            'app.api_vending_email' => 'machine-test@example.test',
+            'app.api_vending_password' => 'machine-test-password',
+        ]);
+        Cache::forget('vending.sales.token');
+        Cache::forget($machineCacheKey);
+        Cache::forget($machineCacheKey.'.last-known-good');
+
+        Http::fake([
+            $apiUrl.'/auth/login' => Http::response([
+                'data' => ['token' => 'machine-test-token'],
+            ], 200),
+            $machinesUrl => Http::response([
+                'success' => true,
+                'data' => [
+                    ['id' => 2, 'name' => 'Mesin lain', 'location' => 'Lokasi lain', 'status' => 'ONLINE'],
+                    ['id' => 3, 'name' => 'Vending Machine Ptr', 'location' => 'Sonoan Sikit', 'status' => $status],
                 ],
             ], 200),
         ]);

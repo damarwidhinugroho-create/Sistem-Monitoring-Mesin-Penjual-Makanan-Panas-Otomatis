@@ -1,8 +1,3 @@
-import gsap from 'gsap';
-import Lenis from 'lenis';
-import { animate, inView } from 'motion';
-import 'lenis/dist/lenis.css';
-
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const motionStyles = getComputedStyle(document.documentElement);
 const durationInSeconds = (token, fallback) => (Number.parseFloat(motionStyles.getPropertyValue(token)) || fallback) / 1000;
@@ -11,39 +6,65 @@ const reducedDuration = durationInSeconds('--motion-reduced-duration', 120);
 const loginLayout = document.querySelector('.guest-layout');
 
 if (loginLayout) {
+    const gsapPromise = import('gsap');
+    const loginTransition = document.querySelector('[data-login-transition]');
+    const navigateToDestination = (destination) => {
+        if (loginTransition) {
+            loginLayout.inert = true;
+            loginLayout.setAttribute('aria-hidden', 'true');
+            loginTransition.hidden = false;
+            loginTransition.removeAttribute('aria-hidden');
+        }
+
+        window.requestAnimationFrame(() => {
+            window.requestAnimationFrame(() => window.location.assign(destination));
+        });
+    };
+
     window.addEventListener('pageshow', () => {
-        gsap.set(loginLayout, { clearProps: 'opacity,transform' });
+        loginLayout.style.removeProperty('opacity');
+        loginLayout.style.removeProperty('transform');
     });
 
-    window.addEventListener('saji:login-success', (event) => {
+    window.addEventListener('saji:login-success', async (event) => {
         const destination = event.detail?.destination;
         if (!destination) return;
 
         event.preventDefault();
         try {
+            const { default: gsap } = await gsapPromise;
             gsap.to(loginLayout, {
                 y: reducedMotion ? 0 : -window.innerHeight,
                 opacity: 0,
                 duration: reducedMotion ? reducedDuration : enterDuration,
                 ease: 'power2.inOut',
-                onComplete: () => window.location.assign(destination),
+                onComplete: () => navigateToDestination(destination),
             });
         } catch (error) {
             console.error('Login transition failed; navigating without animation.', error);
-            window.location.assign(destination);
+            navigateToDestination(destination);
         }
     });
 }
 
-if (!reducedMotion) {
-    const lenis = new Lenis({ autoRaf: true });
-    window.addEventListener('operator:page-transition-start', () => lenis.stop());
-    window.addEventListener('pageshow', () => lenis.start());
+if (!reducedMotion && document.querySelector('.operator-layout')) {
+    Promise.all([
+        import('lenis'),
+        import('lenis/dist/lenis.css'),
+    ]).then(([{ default: Lenis }]) => {
+        const lenis = new Lenis({ autoRaf: true });
+        window.addEventListener('operator:page-transition-start', () => lenis.stop());
+        window.addEventListener('pageshow', () => lenis.start());
+    }).catch((error) => {
+        console.error('Could not initialize smooth scrolling.', error);
+    });
 }
 
-if (!document.querySelector('.dashboard__content')) {
-    document.querySelectorAll('.operator-content h2, .operator-content h3, .error-page h1, .error-page h2')
-        .forEach((heading) => {
+const headings = document.querySelectorAll('.operator-content h2, .operator-content h3');
+
+if (headings.length > 0) {
+    import('motion').then(({ animate, inView }) => {
+        headings.forEach((heading) => {
             inView(heading, (element) => {
                 animate(element, {
                     opacity: [0, 1],
@@ -54,5 +75,8 @@ if (!document.querySelector('.dashboard__content')) {
                 });
             }, { once: true });
         });
+    }).catch((error) => {
+        console.error('Could not initialize heading motion.', error);
+    });
 }
 

@@ -197,6 +197,23 @@ class SaleApiTest extends TestCase
         Http::assertSentCount(2);
     }
 
+    public function test_order_snapshot_is_shared_between_dashboard_and_sales_requests(): void
+    {
+        Http::fake([
+            'https://vending.example.test/api/v1/auth/login' => Http::response([
+                'data' => ['token' => 'shared-token'],
+            ], 200),
+            'https://vending.example.test/api/v1/orders*' => Http::response([
+                'data' => [],
+            ], 200),
+        ]);
+
+        Sale::fetchDashboardHourlySales();
+        Sale::fetchSalesDataForPeriods(SalesPeriod::cases());
+
+        Http::assertSentCount(2);
+    }
+
     public function test_sales_period_aliases_and_default_daily_are_supported(): void
     {
         Http::fake([

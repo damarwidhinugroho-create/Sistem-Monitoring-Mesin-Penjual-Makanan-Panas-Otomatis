@@ -15,5 +15,10 @@
     <main class="guest-layout">
         @yield('content')
     </main>
+    <div class="login-transition" data-login-transition hidden aria-hidden="true" role="status">
+        <span class="login-transition__spinner" aria-hidden="true"></span>
+        <strong class="login-transition__brand">SAJI!</strong>
+        <span>Menyiapkan Dashboard...</span>
+    </div>
 </body>
 </html>

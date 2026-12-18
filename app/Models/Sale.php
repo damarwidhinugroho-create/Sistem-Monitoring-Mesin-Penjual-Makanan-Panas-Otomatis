@@ -19,6 +19,10 @@ class Sale extends Model
 
     private const TOKEN_CACHE_KEY = 'vending.sales.token';
 
+    private const ORDER_CACHE_FRESH_SECONDS = 15;
+
+    private const ORDER_CACHE_STALE_SECONDS = 300;
+
     protected $fillable = ['machine_id', 'product_id', 'amount', 'payment_method', 'sold_at'];
 
     public static function fetchSalesData(SalesPeriod $period, ?string $orderCode = null): array
@@ -32,17 +36,21 @@ class Sale extends Model
             $orders = self::fetchOrders(null);
             $orders = self::filterByMachine($orders);
             $orders = self::filterByCompletedStatus($orders);
-            $normalizedOrders = array_values(array_map(
-                fn (array $order): array => self::normalizeOrder($order),
-                $orders
-            ));
             $now = Carbon::now()->timezone('Asia/Jakarta');
             $from = $now->copy()->subHours(24);
             $orders24Hours = array_values(array_filter(
-                $normalizedOrders,
-                fn (array $order): bool => $order['created_at_carbon'] !== null
-                    && $order['created_at_carbon']->greaterThanOrEqualTo($from)
-                    && $order['created_at_carbon']->lessThanOrEqualTo($now)
+                $orders,
+                function (array $order) use ($from, $now): bool {
+                    $createdAt = self::orderChartDate($order);
+
+                    return $createdAt !== null
+                        && $createdAt->greaterThanOrEqualTo($from)
+                        && $createdAt->lessThanOrEqualTo($now);
+                }
+            ));
+            $normalizedOrders = array_values(array_map(
+                fn (array $order): array => self::normalizeOrder($order),
+                $orders24Hours
             ));
             $chart = self::buildChart($normalizedOrders, SalesPeriod::Jam);
             $chartValues = data_get($chart, 'values', []);
@@ -50,7 +58,7 @@ class Sale extends Model
 
             return [
                 'metrics' => [
-                    'transaction_count' => count($orders24Hours),
+                    'transaction_count' => count($normalizedOrders),
                 ],
                 'chart' => $chart,
                 'hour' => [
@@ -63,6 +71,11 @@ class Sale extends Model
         } catch (RuntimeException|UnexpectedValueException) {
             return self::emptyDashboardHourlySales();
         }
+    }
+
+    public static function apiAccessToken(bool $forceRefresh = false): string
+    {
+        return self::authenticate($forceRefresh);
     }
 
     public static function fetchSalesDataForPeriods(array $periods, ?string $orderCode = null): array
@@ -95,20 +108,33 @@ class Sale extends Model
 
     private static function fetchOrders(?string $orderCode): array
     {
-        $token = self::authenticate();
-        $response = self::ordersRequest($token, $orderCode);
+        $cacheKey = 'vending.sales.orders.'.hash('sha256', serialize([
+            self::apiUrl(),
+            self::MACHINE_ID,
+            'completed',
+            $orderCode,
+        ]));
 
-        if ($response->status() === 401) {
-            Cache::forget(self::TOKEN_CACHE_KEY);
-            $token = self::authenticate(true);
-            $response = self::ordersRequest($token, $orderCode);
-        }
+        return Cache::flexible(
+            $cacheKey,
+            [self::ORDER_CACHE_FRESH_SECONDS, self::ORDER_CACHE_STALE_SECONDS],
+            function () use ($orderCode): array {
+                $token = self::authenticate();
+                $response = self::ordersRequest($token, $orderCode);
 
-        if (! $response->successful()) {
-            throw new RuntimeException('Gagal mengambil data order dari API Vending.');
-        }
+                if ($response->status() === 401) {
+                    Cache::forget(self::TOKEN_CACHE_KEY);
+                    $token = self::authenticate(true);
+                    $response = self::ordersRequest($token, $orderCode);
+                }
 
-        return self::extractOrders($response->json());
+                if (! $response->successful()) {
+                    throw new RuntimeException('Gagal mengambil data order dari API Vending.');
+                }
+
+                return self::extractOrders($response->json());
+            }
+        );
     }
 
     private static function authenticate(bool $forceLogin = false): string

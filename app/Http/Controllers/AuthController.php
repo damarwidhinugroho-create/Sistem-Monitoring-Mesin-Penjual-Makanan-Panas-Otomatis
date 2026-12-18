@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\LoginRequest;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\View\View;
@@ -16,7 +17,7 @@ class AuthController extends Controller
             : view('pages.Login.login');
     }
 
-    public function store(LoginRequest $request): RedirectResponse
+    public function store(LoginRequest $request): JsonResponse|RedirectResponse
     {
         $credentials = $request->validated();
 
@@ -27,6 +28,10 @@ class AuthController extends Controller
         }
 
         $request->session()->regenerate();
+
+        if ($request->ajax()) {
+            return response()->json(['redirect' => route('dashboard')]);
+        }
 
         return redirect()->intended(route('dashboard'));
     }

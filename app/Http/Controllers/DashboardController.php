@@ -144,7 +144,7 @@ class DashboardController extends Controller
         $now = now('UTC');
         $recordedAt = $latestTemperature?->recorded_at?->copy()->timezone('Asia/Jakarta')->locale('id');
         $isStale = $latestTemperature !== null
-            && $latestTemperature->recorded_at->lte($now->copy()->subMinutes(3));
+            && $latestTemperature->recorded_at->lte($now->copy()->subMinutes(TemperatureLog::STALE_AFTER_MINUTES));
         $chartStart = $now->copy()->startOfHour()->subHours(23);
         $temperatureByHour = collect();
 
@@ -171,7 +171,7 @@ class DashboardController extends Controller
         return [
             'value' => $isStale ? null : $latestTemperature?->temperature,
             'status' => $isStale
-                ? 'Sensor tidak mengirim data selama 3 menit'
+                ? 'Sensor tidak mengirim data selama '.TemperatureLog::STALE_AFTER_MINUTES.' menit'
                 : match ($latestTemperature?->status) {
                     'normal' => 'Normal',
                     'low' => 'Peringatan · Suhu rendah',

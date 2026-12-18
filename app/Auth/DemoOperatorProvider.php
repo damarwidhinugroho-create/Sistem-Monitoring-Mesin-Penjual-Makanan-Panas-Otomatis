@@ -13,7 +13,7 @@ class DemoOperatorProvider implements UserProvider
 
     public function retrieveById($identifier): ?Authenticatable
     {
-        return $identifier === 'operator-demo' ? $this->demoOperator() : null;
+        return $identifier === '1' ? $this->demoOperator() : null;
     }
 
     public function retrieveByToken($identifier, $token): ?Authenticatable
@@ -54,7 +54,7 @@ class DemoOperatorProvider implements UserProvider
 
         $operator = new Operator();
         $operator->forceFill([
-            'id' => 'operator-demo',
+            'id' => '1',
             'name' => 'Budi',
             'username' => 'Budi',
             'password' => self::$demoPasswordHash,

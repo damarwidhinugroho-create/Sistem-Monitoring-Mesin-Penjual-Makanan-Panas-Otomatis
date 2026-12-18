@@ -10,7 +10,7 @@
         <x-ikon name="machine" :size="24" />
         <div>
             <x-lencana-status :label="$machine['status']->label()" :status="$machine['status']->value" />
-            <div class="machine__hero-title">{{ $machine['details']['machine_id'] }}</div>
+            <div class="machine__hero-title">{{ $machine['details']['name'] }}</div>
         </div>
         <div class="machine__updated">Terakhir diperbarui<br>{{ $machine['details']['updated_at'] }}</div>
     </section>
@@ -22,9 +22,19 @@
             <div class="machine__line"><span>Status</span><x-lencana-status :label="$machine['status']->label()" :status="$machine['status']->value" /></div>
         </x-panel>
         <x-panel class="machine__card" title="Koneksi">
-            <div class="machine__line"><span>Wi-Fi</span><strong>{{ $machine['details']['wifi'] }}</strong></div>
-            <div class="machine__line"><span>Last Online</span><strong>{{ $machine['details']['last_online'] }}</strong></div>
-            <div class="machine__line"><span>Last Update</span><strong>{{ $machine['details']['last_update'] }}</strong></div>
+            <div class="machine__line">
+                <span>Sensor IoT</span>
+                <x-lencana-status :label="$machine['details']['sensor_status']->label()" :status="$machine['details']['sensor_status']->value" />
+            </div>
+            <div class="machine__line">
+                <span>Suhu Terakhir</span>
+                <strong>
+                    {{ $machine['details']['temperature'] !== null
+                        ? number_format($machine['details']['temperature'], 1, ',', '.').' °C'
+                        : 'Belum ada data sensor' }}
+                </strong>
+            </div>
+            <div class="machine__line"><span>Pembacaan Terakhir</span><strong>{{ $machine['details']['temperature_updated_at'] }}</strong></div>
         </x-panel>
         <x-panel class="machine__card" title="Spesifikasi">
             <div class="machine__line"><span>Jumlah Slot</span><strong>{{ $machine['details']['slots'] }}</strong></div>

@@ -720,3 +720,48 @@
         animation: none;
     }
 }
+
+.login-transition {
+    position: fixed;
+    z-index: 10000;
+    inset: 0;
+    display: grid;
+    align-content: center;
+    justify-items: center;
+    gap: 12px;
+    background:
+        radial-gradient(ellipse at 18% 22%, color-mix(in srgb, var(--brand-primary) 8%, transparent), transparent 40%),
+        radial-gradient(ellipse at 82% 78%, color-mix(in srgb, var(--sidebar-accent) 16%, transparent), transparent 36%),
+        var(--canvas);
+    color: var(--text-primary);
+}
+
+.login-transition[hidden] {
+    display: none;
+}
+
+.login-transition__spinner {
+    width: 36px;
+    height: 36px;
+    border: 3px solid color-mix(in srgb, var(--brand-primary) 20%, transparent);
+    border-top-color: var(--brand-primary);
+    border-radius: 50%;
+    animation: login-transition-spin 800ms linear infinite;
+}
+
+.login-transition__brand {
+    color: var(--brand-primary);
+    font-size: 20px;
+}
+
+@keyframes login-transition-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .login-transition__spinner {
+        animation: none;
+    }
+}
