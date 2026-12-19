@@ -24,10 +24,6 @@ if (document.querySelector('[data-alert-filter]')) {
     import('./riwayatAlert.js');
 }
 
-if (document.querySelector('[data-single-date-picker]')) {
-    import('./singleDatePicker.js');
-}
-
 if (document.querySelector('[data-report-page]')) {
     import('./periodPicker.js');
     import('./laporanPenjualan.js');
