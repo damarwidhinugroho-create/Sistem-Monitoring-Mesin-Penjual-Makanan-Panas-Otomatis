@@ -23,4 +23,18 @@ class AlertHistory extends Model
         'triggered_at' => 'datetime',
         'resolved_at' => 'datetime',
     ];
+
+    protected static function booted(): void
+    {
+        static::created(function (AlertHistory $alert): void {
+            $excessCount = max(0, static::count() - 50);
+
+            if ($excessCount > 0) {
+                static::query()
+                    ->orderBy('id')
+                    ->limit($excessCount)
+                    ->delete();
+            }
+        });
+    }
 }

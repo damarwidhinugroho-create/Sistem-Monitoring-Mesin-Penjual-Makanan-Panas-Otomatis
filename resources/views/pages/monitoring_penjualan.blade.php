@@ -8,7 +8,7 @@
 @section('content')
     <div class="sales__heading">
         <nav class="sales__periods" aria-label="Periode penjualan" data-sales-period-filter>
-            @foreach (\App\Enums\SalesPeriod::cases() as $period)
+            @foreach (\App\Enums\SalesPeriod::salesCases() as $period)
                 <a
                     class="chart-card__control {{ $sales['period'] === $period ? 'chart-card__control--active' : '' }}"
                     href="{{ route('sales', ['period' => $period->value]) }}"

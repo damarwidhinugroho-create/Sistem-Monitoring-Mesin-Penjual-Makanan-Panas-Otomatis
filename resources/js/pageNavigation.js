@@ -176,26 +176,35 @@ function handlePageShow() {
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const skeletonShownAt = performance.now();
     window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
-    const animations = getMotionTargets().map((target) => animate(target, {
-        opacity: [0, 1],
-        y: reduced ? [0, 0] : [motionRise * 2.5, 0],
-    }, {
-        duration: reduced ? toSeconds('--motion-reduced-duration', 120) : enterDuration,
-        ease: 'easeOut',
-    }));
+    transitionAnimations.then(([, { animate }]) => {
+        const animations = getMotionTargets().map((target) => animate(target, {
+            opacity: [0, 1],
+            y: reduced ? [0, 0] : [motionRise * 2.5, 0],
+        }, {
+            duration: reduced ? toSeconds('--motion-reduced-duration', 120) : enterDuration,
+            ease: 'easeOut',
+        }));
 
-    if (isIncomingTransition) {
-        const finishTransition = () => {
-            const visibleDuration = performance.now() - skeletonShownAt;
-            window.setTimeout(() => {
-                loadingScreen.hidden = true;
-                loadingScreen.setAttribute('aria-hidden', 'true');
-                pageContent.removeAttribute('aria-busy');
-            }, Math.max(0, minimumLoadingDuration - visibleDuration));
-        };
-        Promise.all(animations.map((animation) => animation.finished))
-            .then(finishTransition, finishTransition);
-    }
+        if (isIncomingTransition) {
+            const finishTransition = () => {
+                const visibleDuration = performance.now() - skeletonShownAt;
+                window.setTimeout(() => {
+                    loadingScreen.hidden = true;
+                    loadingScreen.setAttribute('aria-hidden', 'true');
+                    pageContent.removeAttribute('aria-busy');
+                }, Math.max(0, minimumLoadingDuration - visibleDuration));
+            };
+            Promise.all(animations.map((animation) => animation.finished))
+                .then(finishTransition, finishTransition);
+        }
+    }).catch((error) => {
+        console.error('Page entrance animation failed.', error);
+        if (isIncomingTransition) {
+            loadingScreen.hidden = true;
+            loadingScreen.setAttribute('aria-hidden', 'true');
+            pageContent.removeAttribute('aria-busy');
+        }
+    });
 }
 
 window.addEventListener('pageshow', handlePageShow);

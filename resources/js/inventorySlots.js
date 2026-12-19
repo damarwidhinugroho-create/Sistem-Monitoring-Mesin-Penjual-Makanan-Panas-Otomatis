@@ -4,13 +4,31 @@ const slotGrid = document.querySelector('.inventory__slot-grid');
 
 if (slotGrid) {
     const cards = Array.from(slotGrid.querySelectorAll('[data-slot-card]'));
-    paginateList({
+    const originalCards = [...cards];
+    const pager = paginateList({
         items: cards,
         controls: document.querySelector('[data-slot-controls]'),
         count: document.querySelector('[data-slot-count]'),
         pagination: document.querySelector('[data-slot-pagination]'),
         viewAllButton: document.querySelector('[data-slot-view-all]'),
         itemLabel: 'slot',
+    });
+
+    const sortSelect = document.querySelector('[data-inventory-sort="slots"]');
+    sortSelect?.addEventListener('change', () => {
+        const orderedCards = sortSelect.value === 'all'
+            ? [...originalCards]
+            : [...cards].sort((left, right) => {
+                const leftStock = Number(left.dataset.stock) || 0;
+                const rightStock = Number(right.dataset.stock) || 0;
+                return sortSelect.value === 'low'
+                    ? leftStock - rightStock
+                    : rightStock - leftStock;
+            });
+
+        cards.splice(0, cards.length, ...orderedCards);
+        orderedCards.forEach((card) => slotGrid.append(card));
+        pager?.render();
     });
 }
 

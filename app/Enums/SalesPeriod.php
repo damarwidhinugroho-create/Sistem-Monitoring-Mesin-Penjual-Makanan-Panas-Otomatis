@@ -17,4 +17,9 @@ enum SalesPeriod: string
         };
     }
 
+    public static function salesCases(): array
+    {
+        return [self::Hari, self::Minggu];
+    }
+
 }

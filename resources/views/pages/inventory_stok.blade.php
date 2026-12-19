@@ -21,9 +21,24 @@
         </header>
 
         <div data-paginated-list data-item-label="produk" data-page-size="6">
-            <x-tabel-data class="inventory__life-table" :headers="['PRODUK', 'SUHU', 'STOK', 'DURASI DI MESIN', 'SISA WAKTU', 'STATUS']">
+            <x-tabel-data class="inventory__life-table" :headers="[
+                'PRODUK',
+                'SUHU',
+                [
+                    'label' => 'STOK',
+                    'value' => 'life-stock',
+                    'options' => ['all' => 'Semua', 'low' => 'Habis', 'high' => 'Aman'],
+                ],
+                [
+                    'label' => 'DURASI DI MESIN',
+                    'value' => 'life-duration',
+                    'options' => ['all' => 'Semua', 'low' => 'Paling kadaluwarsa', 'high' => 'Paling baru'],
+                ],
+                'SISA WAKTU',
+                'STATUS',
+            ]">
                 @forelse ($inventory['shelfLifeRows'] as $row)
-                    <tr data-pagination-row>
+                    <tr data-pagination-row data-stock="{{ $row['stock'] }}" data-duration="{{ $row['duration'] ?? '' }}" data-remaining="{{ $row['remaining'] ?? '' }}">
                         <td>{{ $row['product'] }}</td>
                         <td>{{ $row['temperature'] ?? '61°C' }}</td>
                         <td>
@@ -82,16 +97,26 @@
     <section class="inventory__slots {{ $slotsWrapperClass }}" aria-label="Manajemen stok slot">
         <header class="inventory__slots-header">
             <h2 class="panel__title">Manajemen Stok</h2>
-            <div class="inventory__legend" aria-hidden="true">
-                <x-lencana-status label="Aman" status="aman" />
-                <x-lencana-status label="Rendah" status="rendah" />
-                <x-lencana-status label="Habis" status="habis" />
+            <div class="inventory__slots-tools">
+                <label class="inventory__filter" for="slot-sort">
+                    <span>Urutkan</span>
+                    <select id="slot-sort" data-inventory-sort="slots">
+                        <option value="all">Semua</option>
+                        <option value="low">Habis</option>
+                        <option value="high">Aman</option>
+                    </select>
+                </label>
+                <div class="inventory__legend" aria-hidden="true">
+                    <x-lencana-status label="Aman" status="aman" />
+                    <x-lencana-status label="Rendah" status="rendah" />
+                    <x-lencana-status label="Habis" status="habis" />
+                </div>
             </div>
         </header>
 
         <div class="inventory__slot-grid" data-slot-grid-wrapper>
             @forelse ($inventory['slots'] as $slot)
-                <article class="slot-card" data-slot-card aria-label="Slot {{ $slot['slot'] }}: {{ $slot['product'] }}">
+                <article class="slot-card" data-slot-card data-stock="{{ $slot['stock'] }}" aria-label="Slot {{ $slot['slot'] }}: {{ $slot['product'] }}">
                     <div class="slot-card__top">
                         <span class="slot-card__slot">
                             {{ $slot['slot'] }}

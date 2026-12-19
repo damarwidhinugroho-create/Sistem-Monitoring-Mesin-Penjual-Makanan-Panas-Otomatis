@@ -14,7 +14,7 @@ class SalesController extends Controller
         $period = SalesPeriod::from($request->validated('period'));
         $orderCode = $request->validated('order_code');
         $salesPeriods = Sale::fetchSalesDataForPeriods(
-            SalesPeriod::cases(),
+            SalesPeriod::salesCases(),
             is_string($orderCode) ? $orderCode : null
         );
 

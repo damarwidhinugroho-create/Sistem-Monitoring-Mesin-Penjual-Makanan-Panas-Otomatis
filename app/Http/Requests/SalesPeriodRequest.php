@@ -19,7 +19,6 @@ class SalesPeriodRequest extends FormRequest
         }
 
         $period = match (strtolower(trim($period))) {
-            'hourly' => SalesPeriod::Jam->value,
             'daily' => SalesPeriod::Hari->value,
             'weekly' => SalesPeriod::Minggu->value,
             default => $period,
@@ -36,7 +35,14 @@ class SalesPeriodRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'period' => ['required', 'string', Rule::enum(SalesPeriod::class)],
+            'period' => [
+                'required',
+                'string',
+                Rule::in([
+                    SalesPeriod::Hari->value,
+                    SalesPeriod::Minggu->value,
+                ]),
+            ],
             'order_code' => ['nullable', 'string', 'max:100'],
         ];
     }

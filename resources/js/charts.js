@@ -315,7 +315,7 @@ if (temperatureRefresh) {
 
 document.querySelectorAll('[data-chart-period]').forEach((button) => {
     button.addEventListener('click', () => {
-        const chartCard = button.closest('.chart-card');
+        const chartCard = button.closest('.chart-card, [data-revenue-chart-panel]');
         const canvas = chartCard?.querySelector('canvas');
         const chart = canvas ? charts.get(canvas.id) : null;
 
