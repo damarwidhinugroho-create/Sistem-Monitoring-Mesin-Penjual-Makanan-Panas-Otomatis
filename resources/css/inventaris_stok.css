@@ -49,7 +49,142 @@
 }
 
 .inventory__life-title {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
     padding: 15px 16px;
+}
+
+.inventory__filter {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    color: #FFFFFF;
+    font-size: var(--font-size-xs);
+    font-weight: 700;
+}
+
+.inventory__filter select {
+    min-height: 38px;
+    border: 1px solid #FFFFFF;
+    border-radius: var(--radius-sm);
+    padding: 7px 32px 7px 10px;
+    background: var(--brand-primary-dark);
+    color: #FFFFFF;
+    font-size: var(--font-size-xs);
+    font-weight: 700;
+}
+
+.inventory__filter option {
+    background: #FFFFFF;
+    color: #000000;
+}
+
+.inventory__life-title .inventory__filter {
+    color: var(--text-primary);
+}
+
+.inventory__life-title .inventory__filter select {
+    border-color: var(--border);
+    background: var(--card);
+    color: var(--text-primary);
+}
+
+.data-table__header-cell {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.inventory__table-filter {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    pointer-events: none;
+}
+
+.inventory__life-table .custom-select {
+    min-width: 34px;
+}
+
+.inventory__life-table .custom-select__trigger {
+    width: 34px;
+    min-width: 34px;
+    min-height: 28px;
+    justify-content: center;
+    border: 1px solid var(--brand-primary);
+    background: var(--brand-primary-dark);
+    color: #FFFFFF;
+    padding: 4px;
+}
+
+.inventory__life-table .custom-select__trigger .custom-select__value {
+    display: none;
+}
+
+.inventory__life-table .custom-select__options {
+    right: auto;
+    left: 0;
+    min-width: 150px;
+    border: 1.5px solid var(--brand-primary-dark);
+    background: var(--brand-primary-dark);
+    box-shadow: none;
+}
+
+.inventory__life-table .custom-select__option {
+    color: #FFFFFF;
+}
+
+.inventory__life-table .custom-select__option:hover,
+.inventory__life-table .custom-select__option[aria-selected="true"] {
+    background: var(--brand-primary);
+    color: #FFFFFF;
+}
+
+.custom-select--inventory-life,
+.custom-select--inventory-slots {
+    min-width: 116px;
+}
+
+.custom-select--inventory-life .custom-select__trigger,
+.custom-select--inventory-slots .custom-select__trigger {
+    width: 116px;
+    min-width: 116px;
+    min-height: 38px;
+    justify-content: space-between;
+    border: 1.5px solid var(--brand-primary);
+    border-radius: var(--radius-sm);
+    background: var(--brand-primary-dark);
+    color: #FFFFFF;
+    font-weight: 700;
+}
+
+.custom-select--inventory-life .custom-select__options,
+.custom-select--inventory-slots .custom-select__options {
+    z-index: 30;
+    min-width: 116px;
+    border: 1.5px solid var(--brand-primary-dark);
+    border-radius: var(--radius-sm);
+    background: var(--brand-primary-dark);
+    box-shadow: none;
+}
+
+.custom-select--inventory-life .custom-select__option,
+.custom-select--inventory-slots .custom-select__option {
+    min-height: 38px;
+    color: #FFFFFF;
+    font-weight: 700;
+}
+
+.custom-select--inventory-life .custom-select__option:hover,
+.custom-select--inventory-life .custom-select__option[aria-selected="true"],
+.custom-select--inventory-slots .custom-select__option:hover,
+.custom-select--inventory-slots .custom-select__option[aria-selected="true"] {
+    background: var(--brand-primary);
+    color: #FFFFFF;
 }
 
 .inventory__life .progress__track,
@@ -87,35 +222,80 @@
 
 /* Area slot dan kartu masing-masing slot produk di mesin. */
 .inventory__slots {
-    --inventory-glow: rgb(47 150 81 / 24%);
     margin-bottom: 20px;
     border: var(--border-card-width) solid var(--safe);
     border-radius: var(--radius-card);
     padding: 16px;
-    background: radial-gradient(ellipse 120% 55% at 50% 0%, var(--inventory-glow), transparent 100%), var(--canvas);
+    background: linear-gradient(
+        to bottom,
+        var(--safe) 0%,
+        var(--safe-light) 48%,
+        #FFFFFF 100%
+    );
     box-shadow: 0 4px 14px rgb(31 41 55 / 10%);
 }
 
 .inventory__slots--rendah {
-    --inventory-glow: rgb(197 138 8 / 27%);
-    border-color: var(--warning-border);
+    border-color: var(--warning);
+    background: linear-gradient(
+        to bottom,
+        var(--warning) 0%,
+        var(--warning-light) 48%,
+        #FFFFFF 100%
+    );
 }
 
 .inventory__slots--habis {
-    --inventory-glow: rgb(214 69 69 / 24%);
     border-color: var(--stock-empty);
+    background: linear-gradient(
+        to bottom,
+        var(--stock-empty) 0%,
+        #E9D4D1 48%,
+        #FFFFFF 100%
+    );
 }
 
 .inventory__slots-header {
     display: flex;
     align-items: center;
     justify-content: space-between;
+    gap: 12px;
     margin-bottom: 12px;
+}
+
+.inventory__slots-tools {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-left: auto;
+}
+
+.inventory__slots-tools .inventory__filter {
+    color: #FFFFFF;
+}
+
+.inventory__slots-tools .custom-select--inventory-slots .custom-select__trigger {
+    min-height: 38px;
+    border: 1.5px solid var(--brand-primary);
+    background: var(--brand-primary-dark);
+    color: #FFFFFF;
+}
+
+.inventory__slots-header .panel__title {
+    color: #FFFFFF;
 }
 
 .inventory__legend {
     display: flex;
+    align-items: center;
     gap: 14px;
+    border: var(--border-width) solid rgb(255 255 255 / 85%);
+    border-radius: var(--radius-pill);
+    padding: 6px 10px;
+    background: #FFFFFF;
+    box-shadow: 0 2px 8px rgb(15 61 51 / 10%);
     font-size: 11px;
 }
 
@@ -163,10 +343,10 @@
 
 .slot-card {
     min-width: 0;
-    border: var(--border-card-width) solid rgb(255 255 255 / 70%);
+    border: var(--border-card-width) solid var(--brand-primary);
     border-radius: var(--radius-card);
     padding: 14px;
-    background: rgb(255 255 255 / 38%);
+    background: #FFFFFF;
     box-shadow: 0 4px 16px rgb(31 41 55 / 8%);
     color: var(--text-primary);
 }

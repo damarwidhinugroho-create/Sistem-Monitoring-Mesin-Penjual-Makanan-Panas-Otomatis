@@ -51,4 +51,21 @@ class AlertNotificationTest extends TestCase
     {
         $this->getJson('/alerts/notifications')->assertUnauthorized();
     }
+
+    public function test_alert_history_keeps_only_the_latest_50_records(): void
+    {
+        for ($index = 1; $index <= 51; $index++) {
+            AlertHistory::create([
+                'device_id' => "esp32-{$index}",
+                'min_threshold' => 28,
+                'triggered_temperature' => 25,
+                'status' => 'open',
+                'triggered_at' => now()->subMinute(),
+            ]);
+        }
+
+        $this->assertSame(50, AlertHistory::count());
+        $this->assertFalse(AlertHistory::where('device_id', 'esp32-1')->exists());
+        $this->assertTrue(AlertHistory::where('device_id', 'esp32-51')->exists());
+    }
 }

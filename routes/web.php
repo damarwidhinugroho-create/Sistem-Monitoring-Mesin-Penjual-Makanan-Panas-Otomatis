@@ -12,12 +12,12 @@ use Illuminate\Support\Facades\Route;
 
 Route::redirect('/', '/login');
 
-Route::middleware('guest:operator')->group(function (): void {
+Route::middleware(['guest:operator', 'operator.session'])->group(function (): void {
     Route::get('/login', [AuthController::class, 'create'])->name('login');
     Route::post('/login', [AuthController::class, 'store'])->name('login.store');
 });
 
-Route::middleware('auth:operator')->group(function (): void {
+Route::middleware(['auth:operator', 'operator.session'])->group(function (): void {
     Route::post('/logout', [AuthController::class, 'destroy'])->name('logout');
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
     Route::get('/dashboard/temperature', [DashboardController::class, 'temperature'])->name('dashboard.temperature');

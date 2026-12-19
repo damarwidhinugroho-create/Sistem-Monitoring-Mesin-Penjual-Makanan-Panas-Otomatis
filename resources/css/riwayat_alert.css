@@ -1,5 +1,3 @@
-@import './period-picker.css';
-
 /* Bagian judul halaman dan alat buat pilih periode atau filter alert. */
 .history-alert__heading {
     display: flex;
@@ -14,6 +12,24 @@
     align-items: center;
     justify-content: flex-end;
     gap: var(--space-md);
+}
+
+.history-alert__date-filter {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    color: var(--text-secondary);
+    font-size: var(--font-size-xs);
+}
+
+.history-alert__date-filter input {
+    min-height: 38px;
+    border: var(--border-width) solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: var(--space-sm) var(--space-md);
+    background: var(--card);
+    color: var(--text-primary);
+    font-size: var(--font-size-xs);
 }
 
 .history-alert__period-button {
