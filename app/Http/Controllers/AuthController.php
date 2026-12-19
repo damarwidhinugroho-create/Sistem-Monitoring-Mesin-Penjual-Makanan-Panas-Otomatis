@@ -28,7 +28,6 @@ class AuthController extends Controller
         }
 
         $request->session()->regenerate();
-        $request->session()->put('operator_last_activity', now()->timestamp);
 
         if ($request->ajax()) {
             return response()->json(['redirect' => route('dashboard')]);
@@ -37,15 +36,11 @@ class AuthController extends Controller
         return redirect()->intended(route('dashboard'));
     }
 
-    public function destroy(): JsonResponse|RedirectResponse
+    public function destroy(): RedirectResponse
     {
         Auth::guard('operator')->logout();
         request()->session()->invalidate();
         request()->session()->regenerateToken();
-
-        if (request()->ajax() || request()->wantsJson()) {
-            return response()->json(['redirect' => route('login')]);
-        }
 
         return redirect()->route('login');
     }

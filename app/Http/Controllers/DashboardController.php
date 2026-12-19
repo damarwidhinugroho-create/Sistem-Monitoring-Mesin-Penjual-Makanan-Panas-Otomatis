@@ -54,11 +54,6 @@ class DashboardController extends Controller
         $totalSlots = count($slots);
         $filledSlots = count(array_filter($slots, fn (array $slot): bool => $slot['stock'] > 0));
         $emptySlots = $totalSlots - $filledSlots;
-        $totalCapacity = array_sum(array_column($slots, 'capacity'));
-        $totalStock = array_sum(array_column($slots, 'stock'));
-        $availablePercent = $totalCapacity > 0
-            ? (int) round(($totalStock / $totalCapacity) * 100)
-            : 0;
         $slotStatusCounts = array_count_values(array_column($slots, 'status'));
         $lowStockSlots = $slotStatusCounts['rendah'] ?? 0;
         $emptyStockSlots = $slotStatusCounts['habis'] ?? 0;
@@ -75,14 +70,6 @@ class DashboardController extends Controller
         $hourlyValues = array_values(array_map(
             fn (mixed $value): float => is_numeric($value) ? (float) $value : 0.0,
             data_get($hourlyChart, 'values', [])
-        ));
-        $weekdayChart = data_get($hourlySales, 'weekday_chart', [
-            'labels' => ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat'],
-            'values' => [0.0, 0.0, 0.0, 0.0, 0.0],
-        ]);
-        $weekdayValues = array_values(array_map(
-            fn (mixed $value): float => is_numeric($value) ? (float) $value : 0.0,
-            data_get($weekdayChart, 'values', [])
         ));
         $hourlyRevenue = data_get($hourlySales, 'hour.revenue', 0.0);
         $hourlyOrderCount = (int) data_get($hourlySales, 'metrics.transaction_count', 0);
@@ -105,8 +92,8 @@ class DashboardController extends Controller
                             'values' => $hourlyValues,
                         ],
                         'day' => [
-                            'labels' => data_get($weekdayChart, 'labels', ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat']),
-                            'values' => $weekdayValues,
+                            'labels' => [],
+                            'values' => [],
                         ],
                         'week' => [
                             'labels' => [],
@@ -125,9 +112,8 @@ class DashboardController extends Controller
                     'filled' => $filledSlots,
                     'total' => $totalSlots,
                     'empty' => $emptySlots,
-                    'percent' => $totalCapacity > 0 ? $availablePercent : null,
-                    'total_capacity' => $totalCapacity,
-                    'total_stock' => $totalStock,
+                    'percent' => $totalSlots > 0 ? (int) round(($filledSlots / $totalSlots) * 100) : null,
+                    'total_stock' => array_sum(array_column($slots, 'stock')),
                     'product_count' => count(array_unique(array_filter(array_column($slots, 'product')))),
                     'status_counts' => [
                         'aman' => $slotStatusCounts['aman'] ?? 0,

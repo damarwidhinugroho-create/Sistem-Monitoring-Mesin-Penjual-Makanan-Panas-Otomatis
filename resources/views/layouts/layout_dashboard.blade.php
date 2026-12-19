@@ -37,6 +37,11 @@
                     <a class="operator-header__notification" href="{{ route('alerts') }}" aria-label="Lihat History Alert">
                         <x-ikon name="bell" />
                     </a>
+                    <button class="button button--secondary" type="button" data-alert-notification-enable
+                        data-feed-url="{{ route('alerts.notifications') }}"
+                        data-alerts-url="{{ route('alerts') }}"
+                        title="Minta izin notifikasi sistem dan aktifkan bunyi alert"
+                        aria-live="polite">Aktifkan notifikasi</button>
                     <span class="operator-header__user">
                         <span class="operator-header__avatar">B</span>
                         <span>Budi</span>

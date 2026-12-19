@@ -12,10 +12,17 @@ const closeSelect = (wrapper, restoreFocus = false) => {
     if (!trigger || !listbox || listbox.hidden) return;
     trigger.setAttribute('aria-expanded', 'false');
     trigger.removeAttribute('aria-activedescendant');
-    listbox.getAnimations().forEach((animation) => animation.cancel());
-    listbox.hidden = true;
-    delete wrapper.dataset.closing;
     if (restoreFocus) trigger.focus();
+    wrapper.dataset.closing = 'true';
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const animation = listbox.animate(
+        [{ opacity: 1, transform: 'scale(1)' }, { opacity: 0, transform: reduced ? 'scale(1)' : `scale(${popoverScale})` }],
+        { duration: (reduced ? reducedDuration : exitDuration) * 1000, easing: 'ease-in' },
+    );
+    animation.onfinish = () => {
+        if (wrapper.dataset.closing === 'true') listbox.hidden = true;
+        delete wrapper.dataset.closing;
+    };
 };
 
 document.querySelectorAll('select:not([data-calendar-value])').forEach((select) => {
@@ -23,9 +30,6 @@ document.querySelectorAll('select:not([data-calendar-value])').forEach((select) 
     selectId += 1;
     const wrapper = document.createElement('span');
     wrapper.className = 'custom-select';
-    if (select.dataset.inventorySort) {
-        wrapper.classList.add(`custom-select--inventory-${select.dataset.inventorySort}`);
-    }
     const trigger = document.createElement('button');
     const listbox = document.createElement('div');
     const label = select.getAttribute('aria-label') || select.closest('label')?.textContent.trim();

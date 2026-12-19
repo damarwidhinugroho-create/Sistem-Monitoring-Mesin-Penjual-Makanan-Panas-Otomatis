@@ -240,7 +240,8 @@ class SaleApiTest extends TestCase
         ]);
 
         $this->get('/sales?period=hourly')
-            ->assertSessionHasErrors('period');
+            ->assertOk()
+            ->assertSee('data-sales-period="jam"', false);
 
         $this->get('/sales')
             ->assertOk()
@@ -402,10 +403,7 @@ class SaleApiTest extends TestCase
 
         $this->get('/dashboard')
             ->assertOk()
-            ->assertSee('Pendapatan hari ini')
-            ->assertSee('Grafik pendapatan')
-            ->assertSee('Per Jam')
-            ->assertSee('Per Hari')
+            ->assertSee('Penjualan per jam')
             ->assertSee('Rp19.000')
             ->assertSee('Pesanan hari ini')
             ->assertSee('>1<', false)

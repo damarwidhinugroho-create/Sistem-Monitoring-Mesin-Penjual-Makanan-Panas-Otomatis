@@ -79,5 +79,4 @@ export function paginateList({ items, controls, count, pagination, viewAllButton
     });
 
     render();
-    return { render };
 }

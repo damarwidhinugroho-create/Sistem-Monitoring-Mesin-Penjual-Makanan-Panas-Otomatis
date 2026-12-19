@@ -1,5 +1,4 @@
 const root = document.querySelector('[data-alert-filter]');
-const resolvedRoot = document.querySelector('[data-resolved-filter]');
 
 if (root) {
     const alertRecords = window.operatorAlertRecords ?? [];
@@ -8,12 +7,13 @@ if (root) {
     const controls = document.querySelector('[data-alert-controls]');
     const count = document.querySelector('[data-alert-count]');
     const pagination = document.querySelector('[data-alert-pagination]');
-    const dateInput = document.querySelector('[data-alert-date]');
+    const viewAllButton = document.querySelector('[data-alert-view-all]');
     const pageSize = 6;
-    let selectedType = 'all';
-    let selectedStatus = 'all';
-    let selectedDate = '';
+    let selectedFilter = 'all';
     let currentPage = 1;
+    let showAll = false;
+    let selectedMonth = '';
+    let selectedYear = '';
 
     const formatTime = (value) => new Intl.DateTimeFormat('id-ID', {
         hour: '2-digit',
@@ -29,21 +29,15 @@ if (root) {
         return `${day} ${month} - ${formatTime(value)}`;
     };
 
-    const dateKey = (value) => {
-        const date = new Date(value);
-        const year = date.getFullYear();
-        const month = String(date.getMonth() + 1).padStart(2, '0');
-        const day = String(date.getDate()).padStart(2, '0');
-        return `${year}-${month}-${day}`;
-    };
-
     const visibleAlerts = () => alertRecords
         .filter((alert) => {
-            const matchesType = selectedType === 'all' || alert.priority === selectedType;
-            const matchesStatus = selectedStatus === 'all' || alert.status === selectedStatus;
-            const matchesDate = !selectedDate || dateKey(alert.occurredAt) === selectedDate;
+            const occurredAt = new Date(alert.occurredAt);
+            const matchesType = selectedFilter === 'all'
+                || (selectedFilter === 'Unresolved' ? alert.status === 'Unresolved' : alert.priority === selectedFilter);
 
-            return matchesType && matchesStatus && matchesDate;
+            return matchesType
+                && (!selectedMonth || occurredAt.getMonth() + 1 === Number(selectedMonth))
+                && (!selectedYear || occurredAt.getFullYear() === Number(selectedYear));
         })
         .sort((left, right) => new Date(right.occurredAt) - new Date(left.occurredAt));
 
@@ -105,9 +99,9 @@ if (root) {
 
     const renderPagination = (pageCount) => {
         pagination.replaceChildren();
-        pagination.hidden = pageCount <= 1;
+        pagination.hidden = showAll || pageCount <= 1;
 
-        if (pageCount <= 1) {
+        if (showAll || pageCount <= 1) {
             return;
         }
 
@@ -125,6 +119,7 @@ if (root) {
             if (ariaLabel) {
                 button.setAttribute('aria-label', ariaLabel);
             }
+
             pagination.append(button);
         };
 
@@ -146,22 +141,22 @@ if (root) {
     };
 
     const render = () => {
-        if (!tableBody || !emptyRow || !controls || !count || !pagination) {
+        if (!tableBody || !emptyRow || !controls || !count || !pagination || !viewAllButton) {
             return;
         }
 
         const alerts = visibleAlerts();
         const pageCount = Math.ceil(alerts.length / pageSize);
         currentPage = Math.min(currentPage, Math.max(pageCount, 1));
-        const start = (currentPage - 1) * pageSize;
-        const end = Math.min(start + pageSize, alerts.length);
+        const start = showAll ? 0 : (currentPage - 1) * pageSize;
+        const end = showAll ? alerts.length : Math.min(start + pageSize, alerts.length);
         const pageAlerts = alerts.slice(start, end);
-
         tableBody.replaceChildren();
-        controls.hidden = false;
-        count.textContent = alerts.length === 0
-            ? 'Tidak ada alert untuk filter yang dipilih'
-            : `Menampilkan ${start + 1}–${end} dari ${alerts.length} alert`;
+        controls.hidden = alerts.length <= pageSize;
+        count.textContent = showAll
+            ? `Menampilkan semua ${alerts.length} alert`
+            : `Menampilkan ${alerts.length === 0 ? 0 : start + 1}–${end} dari ${alerts.length} alert`;
+        viewAllButton.textContent = showAll ? 'Tampilkan per halaman' : 'Lihat semua';
 
         if (pageAlerts.length === 0) {
             emptyRow.hidden = false;
@@ -175,10 +170,14 @@ if (root) {
 
     root.addEventListener('click', (event) => {
         const button = event.target.closest('[data-filter]');
-        if (!button) return;
 
-        selectedType = button.dataset.filter;
+        if (!button) {
+            return;
+        }
+
+        selectedFilter = button.dataset.filter;
         currentPage = 1;
+        showAll = false;
         root.querySelectorAll('[data-filter]').forEach((filterButton) => {
             const active = filterButton === button;
             filterButton.classList.toggle('is-active', active);
@@ -187,32 +186,26 @@ if (root) {
         render();
     });
 
-    resolvedRoot?.addEventListener('click', (event) => {
-        const button = event.target.closest('[data-status-filter]');
-        if (!button) return;
-
-        selectedStatus = button.dataset.statusFilter;
+    document.querySelector('[data-period-picker][data-context="alerts"]')?.addEventListener('periodchange', (event) => {
+        selectedMonth = event.currentTarget.dataset.month;
+        selectedYear = event.currentTarget.dataset.year;
         currentPage = 1;
-        resolvedRoot.querySelectorAll('[data-status-filter]').forEach((filterButton) => {
-            const active = filterButton === button;
-            filterButton.classList.toggle('is-active', active);
-            filterButton.setAttribute('aria-pressed', String(active));
-        });
+        showAll = false;
         render();
     });
 
-    dateInput?.addEventListener('change', () => {
-        if (dateInput.value && dateInput.value > dateInput.max) {
-            dateInput.value = dateInput.max;
-        }
-        selectedDate = dateInput.value;
+    viewAllButton?.addEventListener('click', () => {
+        showAll = !showAll;
         currentPage = 1;
         render();
     });
 
     pagination?.addEventListener('click', (event) => {
         const button = event.target.closest('[data-page]');
-        if (!button || button.disabled) return;
+
+        if (!button || button.disabled) {
+            return;
+        }
 
         currentPage = Number(button.dataset.page);
         render();
