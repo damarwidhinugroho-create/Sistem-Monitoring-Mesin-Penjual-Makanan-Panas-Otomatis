@@ -4,14 +4,13 @@ namespace App\Http\Controllers;
 
 use App\Enums\StockStatus;
 use App\Http\Requests\UpdateSlotRequest;
-use App\Services\RestockHistoryStore;
 use Carbon\Carbon;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 
 class InventoryController extends Controller
 {
-    public function index(ApiController $api, RestockHistoryStore $restockHistoryStore): View
+    public function index(ApiController $api): View
     {
         $machineData = $api->getMachineData();
         $apiRows = $machineData['inventory'];
@@ -96,35 +95,27 @@ class InventoryController extends Controller
                 ],
                 'slots' => $slots,
                 'shelfLifeRows' => $shelfLifeRows,
-                // TODO: Replace session-backed restockHistory below with the real API/database source.
-                'restockHistory' => $restockHistoryStore->all(),
+                'restockHistory' => $apiRows === [] ? [] : [
+                    ['date' => '02/10/2026 09:00', 'slot' => 'A1', 'product' => 'Mie Tarempa', 'quantity' => '+6'],
+                    ['date' => '01/10/2026 10:00', 'slot' => 'A1', 'product' => 'Mie Tarempa', 'quantity' => '+4'],
+                    ['date' => '01/10/2026 08:00', 'slot' => 'A2', 'product' => 'Luti Gendang', 'quantity' => '+10'],
+                    ['date' => '30/10/2026 13:00', 'slot' => 'A3', 'product' => 'Mie Sagu', 'quantity' => '+4'],
+                    ['date' => '30/10/2026 14:00', 'slot' => 'A1', 'product' => 'Mie Tarempa', 'quantity' => '+5'],
+                ],
             ],
         ]);
     }
 
-    public function update(UpdateSlotRequest $request, string $slot, RestockHistoryStore $restockHistoryStore): RedirectResponse
+    public function update(UpdateSlotRequest $request, string $slot): RedirectResponse
     {
         $attributes = $request->validated();
         $updates = session('operator.slot_updates', []);
-        $previousStock = (int) ($updates[$slot]['stock'] ?? 0);
-        $newStock = (int) $attributes['stock'];
-        $now = now('Asia/Jakarta');
         $updates[$slot] = array_merge($updates[$slot] ?? [], [
-            'stock' => $newStock,
-            'filled_at' => $now->format('d/m/Y H:i'),
+            'stock' => (int) $attributes['stock'],
+            'filled_at' => now('Asia/Jakarta')->format('d/m/Y H:i'),
         ]);
 
         session(['operator.slot_updates' => $updates]);
-
-        if ($newStock > $previousStock) {
-            $restockHistoryStore->add([
-                'date' => $now->format('d/m/Y H:i'),
-                'occurred_at' => $now->format('Y-m-d').'T'.$now->format('H:i:sP'),
-                'slot' => $slot,
-                'product' => (string) ($updates[$slot]['product'] ?? 'Produk '.$slot),
-                'quantity' => '+'.($newStock - $previousStock),
-            ]);
-        }
 
         return redirect()->route('inventory');
     }
