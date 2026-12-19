@@ -37,9 +37,8 @@ class Sale extends Model
             $orders = self::filterByMachine($orders);
             $orders = self::filterByCompletedStatus($orders);
             $now = Carbon::now()->timezone('Asia/Jakarta');
-            $todayStart = $now->copy()->startOfDay();
             $from = $now->copy()->subHours(24);
-            $ordersInWindow = array_values(array_filter(
+            $orders24Hours = array_values(array_filter(
                 $orders,
                 function (array $order) use ($from, $now): bool {
                     $createdAt = self::orderChartDate($order);
@@ -51,34 +50,19 @@ class Sale extends Model
             ));
             $normalizedOrders = array_values(array_map(
                 fn (array $order): array => self::normalizeOrder($order),
-                $ordersInWindow
-            ));
-            $normalizedAllOrders = array_values(array_map(
-                fn (array $order): array => self::normalizeOrder($order),
-                $orders
-            ));
-            $normalizedTodayOrders = array_values(array_filter(
-                $normalizedAllOrders,
-                fn (array $order): bool => $order['created_at_carbon'] !== null
-                    && $order['created_at_carbon']->greaterThanOrEqualTo($todayStart)
-                    && $order['created_at_carbon']->lessThanOrEqualTo($now)
-            ));
-            $todayRevenue = array_sum(array_map(
-                fn (array $order): float => (float) ($order['total_amount'] ?? 0),
-                $normalizedTodayOrders
+                $orders24Hours
             ));
             $chart = self::buildChart($normalizedOrders, SalesPeriod::Jam);
             $chartValues = data_get($chart, 'values', []);
-            $weekdayChart = self::buildDashboardWeekdayChart($normalizedAllOrders, $now);
+            $currentHourRevenue = $chartValues === [] ? null : $chartValues[array_key_last($chartValues)];
 
             return [
                 'metrics' => [
-                    'transaction_count' => count($normalizedTodayOrders),
+                    'transaction_count' => count($normalizedOrders),
                 ],
                 'chart' => $chart,
-                'weekday_chart' => $weekdayChart,
                 'hour' => [
-                    'revenue' => $todayRevenue,
+                    'revenue' => $currentHourRevenue,
                     'total_revenue' => array_sum($chartValues),
                 ],
             ];
@@ -616,34 +600,6 @@ class Sale extends Model
         return $transactions;
     }
 
-    private static function buildDashboardWeekdayChart(array $orders, Carbon $now): array
-    {
-        $labels = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat'];
-        $values = array_fill(0, 5, 0.0);
-        $weekStart = $now->copy()->startOfWeek(Carbon::MONDAY);
-
-        foreach ($orders as $order) {
-            $createdAt = $order['created_at_carbon'];
-
-            if ($createdAt === null || $order['total_amount'] === null) {
-                continue;
-            }
-
-            $weekday = (int) $createdAt->format('N');
-            $isCurrentWeek = $createdAt->greaterThanOrEqualTo($weekStart)
-                && $createdAt->lessThanOrEqualTo($weekStart->copy()->addDays(5)->subSecond());
-
-            if ($isCurrentWeek && $weekday >= 1 && $weekday <= 5) {
-                $values[$weekday - 1] += (float) $order['total_amount'];
-            }
-        }
-
-        return [
-            'labels' => $labels,
-            'values' => $values,
-        ];
-    }
-
     private static function buildChart(array $orders, SalesPeriod $period): array
     {
         $window = self::chartWindow($period);
@@ -819,17 +775,12 @@ class Sale extends Model
     private static function emptyDashboardHourlySales(): array
     {
         $chart = self::buildChart([], SalesPeriod::Jam);
-        $weekdayChart = [
-            'labels' => ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat'],
-            'values' => [0.0, 0.0, 0.0, 0.0, 0.0],
-        ];
 
         return [
             'metrics' => [
                 'transaction_count' => 0,
             ],
             'chart' => $chart,
-            'weekday_chart' => $weekdayChart,
             'hour' => [
                 'revenue' => 0.0,
                 'total_revenue' => 0.0,

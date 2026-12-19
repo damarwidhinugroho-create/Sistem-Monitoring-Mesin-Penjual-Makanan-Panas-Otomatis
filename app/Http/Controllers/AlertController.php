@@ -84,8 +84,6 @@ class AlertController extends Controller
             $alerts[] = $alert;
         }
 
-        $alerts = array_slice($alerts, -50);
-
         return view('pages.riwayat_alert', [
             'alerts' => $alerts,
             'machineStatus' => $api->getMachineStatus(),

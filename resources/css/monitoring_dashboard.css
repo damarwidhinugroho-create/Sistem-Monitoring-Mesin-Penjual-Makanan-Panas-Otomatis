@@ -62,32 +62,24 @@
 }
 
 .dashboard__overview {
+    --dashboard-glow: rgb(47 150 81 / 24%);
     width: 100%;
     min-width: 0;
     max-width: 100%;
     border: var(--border-card-width) solid var(--safe);
     border-radius: var(--radius-card);
     padding: 18px;
-    background: linear-gradient(
-        to bottom,
-        var(--safe) 0%,
-        var(--safe-light) 48%,
-        #FFFFFF 100%
-    );
+    background: radial-gradient(ellipse 120% 55% at 50% 0%, var(--dashboard-glow), transparent 100%), var(--canvas);
     box-shadow: 0 4px 14px rgb(31 41 55 / 10%);
 }
 
 .dashboard__overview--rendah {
-    border-color: var(--warning);
-    background: linear-gradient(
-        to bottom,
-        var(--warning) 0%,
-        var(--warning-light) 48%,
-        #FFFFFF 100%
-    );
+    --dashboard-glow: rgb(197 138 8 / 27%);
+    border-color: var(--warning-border);
 }
 
 .dashboard__overview--habis {
+    --dashboard-glow: rgb(214 69 69 / 24%);
     border-color: var(--stock-empty);
     background: linear-gradient(
         to bottom,
@@ -98,7 +90,8 @@
 }
 
 .dashboard__overview--tidak-tersedia {
-    border-color: var(--stock-empty);
+    --dashboard-glow: rgb(113 128 118 / 14%);
+    border-color: var(--border-light);
 }
 
 .dashboard__overview > * {
@@ -115,9 +108,9 @@
     min-width: 0;
     border-color: rgb(255 255 255 / 70%);
     padding: 22px 24px;
-    background: #FFFFFF;
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
+    background: rgb(255 255 255 / 38%);
+    -webkit-backdrop-filter: blur(14px);
+    backdrop-filter: blur(14px);
     box-shadow: 0 4px 16px rgb(31 41 55 / 8%);
     color: var(--text-primary);
 }
@@ -252,19 +245,6 @@
     color: var(--critical);
 }
 
-.dashboard__temperature-alert {
-    border: 0;
-    background: #D32F2F;
-    box-shadow: none;
-    color: #FFFFFF;
-    font-weight: 700;
-}
-
-.dashboard__temperature-alert .alert-banner__icon,
-.dashboard__temperature-alert .alert-banner__message {
-    color: #FFFFFF;
-}
-
 /* Atur ulang ringkasan dan grafik di layar kecil. */
 @media (max-width: 640px) {
     .dashboard__heading {
@@ -354,25 +334,6 @@
     padding: var(--space-card);
 }
 
-.dashboard__panel--sales {
-    display: flex;
-    flex-direction: column;
-}
-
-.dashboard__panel--sales .panel__header {
-    margin-bottom: 14px;
-}
-
-.dashboard__panel--sales .chart-card__controls {
-    margin: 4px 0 18px;
-    gap: var(--space-sm);
-}
-
-.dashboard__panel--sales .chart-card__control {
-    min-height: 36px;
-    padding-inline: var(--space-md);
-}
-
 .dashboard__panel--slots {
     display: flex;
     flex-direction: column;
@@ -415,8 +376,9 @@
 
 .dashboard__sales-summary {
     display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    margin: 4px 0 12px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-grid);
+    margin-bottom: var(--space-grid);
 }
 
 .dashboard__sales-summary > div {
@@ -435,8 +397,8 @@
 
 .dashboard__sales-chart {
     width: 100%;
-    height: 270px;
-    min-height: 250px;
+    height: 240px;
+    min-height: 220px;
     min-width: 0;
     max-width: 100%;
 }

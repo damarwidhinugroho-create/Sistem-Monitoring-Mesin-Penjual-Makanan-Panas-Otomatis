@@ -12,7 +12,7 @@
         <section class="sidebar__account" aria-label="Akun operator">
             <img class="sidebar__avatar" src="{{ asset('images/sidebar/operator-avatar.svg') }}" alt="">
             <span class="sidebar__identity"><strong>Admin Operasional</strong></span>
-            <form method="POST" action="{{ route('logout') }}" data-session-logout-form>
+            <form method="POST" action="{{ route('logout') }}">
                 @csrf
                 <button class="sidebar__logout" type="submit" aria-label="Logout"><x-ikon name="logout" /></button>
             </form>
@@ -38,13 +38,5 @@
                 <x-ikon name="report" :size="20" /><span>Laporan</span>
             </a>
         </nav>
-        <button class="sidebar__notification" type="button" data-alert-notification-enable
-            data-feed-url="{{ route('alerts.notifications') }}"
-            data-alerts-url="{{ route('alerts') }}"
-            title="Aktifkan notifikasi sistem dan bunyi alert"
-            aria-live="polite">
-            <x-ikon name="bell" :size="18" />
-            <span>Aktifkan notifikasi</span>
-        </button>
     </div>
 </aside>

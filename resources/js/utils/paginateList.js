@@ -79,16 +79,4 @@ export function paginateList({ items, controls, count, pagination, viewAllButton
     });
 
     render();
-    return {
-        render,
-        setItems(nextItems) {
-            [...new Set([...items, ...nextItems])].forEach((item) => {
-                item.hidden = true;
-            });
-            items.splice(0, items.length, ...nextItems);
-            currentPage = 1;
-            controls.hidden = items.length <= pageSize;
-            render();
-        },
-    };
 }

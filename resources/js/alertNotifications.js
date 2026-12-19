@@ -7,14 +7,6 @@ if (button) {
     const endpoint = button.dataset.feedUrl;
     const alertsUrl = button.dataset.alertsUrl;
 
-    if ('Notification' in window) {
-        button.querySelector('span').textContent = Notification.permission === 'granted'
-            ? (audio ? 'Notifikasi & suara aktif' : 'Notifikasi aktif; audio tidak tersedia')
-            : Notification.permission === 'denied'
-                ? 'Izinkan notifikasi di pengaturan browser'
-                : 'Aktifkan notifikasi';
-    }
-
     const playAlertSound = () => {
         if (!audio || audio.state !== 'running') {
             return;
@@ -68,10 +60,8 @@ if (button) {
     window.notifyNewAlert = notifyNewAlert;
 
     button.addEventListener('click', async () => {
-        const label = button.querySelector('span');
-
         if (!('Notification' in window)) {
-            if (label) label.textContent = 'Browser tidak mendukung notifikasi';
+            button.textContent = 'Browser tidak mendukung notifikasi';
             return;
         }
 
@@ -82,12 +72,12 @@ if (button) {
             const permission = Notification.permission === 'default'
                 ? await Notification.requestPermission()
                 : Notification.permission;
-            if (label) label.textContent = permission === 'granted'
+            button.textContent = permission === 'granted'
                 ? (audio ? 'Notifikasi & suara aktif' : 'Notifikasi aktif; audio tidak tersedia')
                 : 'Izinkan notifikasi di pengaturan browser';
         } catch (error) {
             console.error('Gagal mengaktifkan notifikasi alert.', error);
-            if (label) label.textContent = 'Aktivasi notifikasi gagal';
+            button.textContent = 'Aktivasi notifikasi gagal';
         }
     });
 

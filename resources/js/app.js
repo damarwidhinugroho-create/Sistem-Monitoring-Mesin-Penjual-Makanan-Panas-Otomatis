@@ -1,7 +1,6 @@
 import './bootstrap';
 import './interactions';
 import './alertNotifications.js';
-import './sessionTimeout.js';
 
 if (document.querySelector('[data-dashboard-stage]')) {
     import('./dashboardSkeleton.js');

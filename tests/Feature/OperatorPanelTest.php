@@ -17,46 +17,6 @@ class OperatorPanelTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_restock_history_keeps_25_entries_and_filters_by_date(): void
-    {
-        $store = app(RestockHistoryStore::class);
-
-        for ($index = 1; $index <= 26; $index++) {
-            $store->add([
-                'date' => "01/12/2026 {$index}:00",
-                'occurred_at' => "2026-12-01T{$index}:00:00+07:00",
-                'slot' => 'A'.$index,
-                'product' => 'Produk '.$index,
-                'quantity' => "+{$index}",
-            ]);
-        }
-
-        $entries = $store->all();
-        $this->assertCount(25, $entries);
-        $this->assertSame('Produk 2', $entries[0]['product']);
-        $this->assertSame('Produk 26', $entries[24]['product']);
-        $this->assertCount(25, $store->filterByDate($entries, '2026-12-01'));
-        $this->assertSame([], $store->filterByDate($entries, '2026-12-02'));
-    }
-
-    public function test_inventory_page_renders_stock_sort_dropdowns(): void
-    {
-        $this->fakeInventoryApi();
-        $this->post('/login', [
-            'username' => 'Budi',
-            'password' => 'budi123',
-        ]);
-
-        $this->get('/inventory')
-            ->assertOk()
-            ->assertSee('data-inventory-sort="life-stock"', false)
-            ->assertSee('data-inventory-sort="life-duration"', false)
-            ->assertSee('data-inventory-sort="slots"', false)
-            ->assertSee('data-restock-date', false)
-            ->assertSee('Habis')
-            ->assertSee('Aman');
-    }
-
     public function test_operator_login_authenticates_the_demo_operator(): void
     {
         $this->fakeInventoryApi();
@@ -112,54 +72,6 @@ class OperatorPanelTest extends TestCase
         $this->get('/dashboard')->assertRedirect('/login');
         $this->get('/inventory')->assertRedirect('/login');
         $this->get('/reports')->assertRedirect('/login');
-    }
-
-    public function test_logout_invalidates_the_session_and_prevents_access_with_back_navigation(): void
-    {
-        $this->post('/login', [
-            'username' => 'Budi',
-            'password' => 'budi123',
-        ]);
-
-        $this->post('/logout')
-            ->assertRedirect('/login');
-
-        $this->get('/dashboard')
-            ->assertRedirect('/login')
-            ->assertHeader('Cache-Control', 'no-cache, private');
-        $this->assertGuest('operator');
-    }
-
-    public function test_operator_session_logs_out_after_ten_minutes_of_inactivity(): void
-    {
-        $this->post('/login', [
-            'username' => 'Budi',
-            'password' => 'budi123',
-        ]);
-
-        Carbon::setTestNow(now()->addMinutes(11));
-
-        $this->get('/dashboard')
-            ->assertRedirect('/login');
-        $this->assertGuest('operator');
-    }
-
-    public function test_alert_notification_control_is_rendered_in_the_sidebar_only(): void
-    {
-        $this->fakeInventoryApi();
-        $this->post('/login', [
-            'username' => 'Budi',
-            'password' => 'budi123',
-        ]);
-
-        $response = $this->get('/dashboard');
-
-        $response->assertOk()
-            ->assertSee('data-alert-notification-enable', false)
-            ->assertSee('sidebar__notification', false)
-            ->assertSee('Aktifkan notifikasi');
-
-        $this->assertSame(1, substr_count($response->getContent(), 'data-alert-notification-enable'));
     }
 
     public function test_operator_pages_use_skeleton_navigation_custom_date_picker_and_light_theme(): void
@@ -225,7 +137,7 @@ class OperatorPanelTest extends TestCase
             ->assertSee('History Alert')
             ->assertSee('data-export-empty-note', false);
 
-        foreach (['hari', 'minggu'] as $period) {
+        foreach (['jam', 'hari', 'minggu'] as $period) {
             $this->get('/sales?period='.$period)
                 ->assertOk()
                 ->assertSee('Data tidak ada/belum tersedia.')
@@ -243,16 +155,7 @@ class OperatorPanelTest extends TestCase
             ->assertSee('Online')
             ->assertSee('pageMotion-', false);
         Cache::forget('vending.sales.token');
-        $this->get('/alerts')
-            ->assertOk()
-            ->assertSee('History Alert')
-            ->assertSee('Online')
-            ->assertSee('data-alert-date', false)
-            ->assertSee('data-status-filter="Resolved"', false)
-            ->assertSee('data-status-filter="Unresolved"', false)
-            ->assertDontSee('data-alert-view-all', false)
-            ->assertDontSee('Lihat semua')
-            ->assertSee('pageMotion-', false);
+        $this->get('/alerts')->assertOk()->assertSee('History Alert')->assertSee('Online')->assertSee('pageMotion-', false);
     }
 
     public function test_dashboard_displays_latest_sensor_reading_and_hourly_temperature_averages(): void
@@ -376,13 +279,11 @@ class OperatorPanelTest extends TestCase
         ]);
 
         $this->get('/sales?period=jam')
-            ->assertSessionHasErrors('period');
-
-        $this->get('/sales')
             ->assertOk()
-            ->assertSee('data-sales-period="hari"', false)
-            ->assertSee('data-sales-period="minggu"', false)
-            ->assertDontSee('data-sales-period="jam"', false);
+            ->assertSee('Data tidak ada/belum tersedia.')
+            ->assertSee('Data tidak ada/belum tersedia.')
+            ->assertDontSee('Rp. 120.000')
+            ->assertDontSee('Mie Tarempa');
     }
 
     public function test_dashboard_overview_warns_when_stock_is_below_three(): void
@@ -396,8 +297,6 @@ class OperatorPanelTest extends TestCase
         $this->get('/dashboard')
             ->assertOk()
             ->assertSee('dashboard__overview--rendah', false)
-            ->assertSee('Total stok')
-            ->assertSee('40 / 50')
             ->assertDontSee('Dashboard Overview')
             ->assertDontSee('Selamat datang');
     }

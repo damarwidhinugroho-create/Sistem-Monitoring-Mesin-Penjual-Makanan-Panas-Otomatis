@@ -12,16 +12,12 @@
 
     <div class="history-alert__heading">
         <div class="history-alert__toolbar">
-            <x-single-date-picker label="Periode" data-alert-date />
+            <x-period-picker context="alerts" />
             <div class="history-alert__filters" role="group" aria-label="Filter alert" data-alert-filter>
                 <button class="history-alert__filter is-active" type="button" data-filter="all" aria-pressed="true">Semua</button>
                 <button class="history-alert__filter" type="button" data-filter="Critical" aria-pressed="false">Critical</button>
                 <button class="history-alert__filter" type="button" data-filter="Warning" aria-pressed="false">Warning</button>
-            </div>
-            <div class="history-alert__filters" role="group" aria-label="Filter status resolved" data-resolved-filter>
-                <button class="history-alert__filter is-active" type="button" data-status-filter="all" aria-pressed="true">Semua status</button>
-                <button class="history-alert__filter" type="button" data-status-filter="Resolved" aria-pressed="false">Resolved</button>
-                <button class="history-alert__filter" type="button" data-status-filter="Unresolved" aria-pressed="false">Unresolved</button>
+                <button class="history-alert__filter" type="button" data-filter="Unresolved" aria-pressed="false">Unresolved</button>
             </div>
         </div>
     </div>
@@ -35,6 +31,7 @@
         <div class="history-alert__footer" data-alert-controls hidden>
             <p class="history-alert__count" data-alert-count aria-live="polite"></p>
             <div class="history-alert__actions">
+                <button class="button" type="button" data-alert-view-all>Lihat semua</button>
                 <nav class="pagination history-alert__pagination" aria-label="Halaman riwayat alert" data-alert-pagination></nav>
             </div>
         </div>
