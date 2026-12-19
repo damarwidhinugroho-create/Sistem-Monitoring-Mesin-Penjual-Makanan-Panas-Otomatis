@@ -3,6 +3,7 @@
 @section('title', 'Dashboard')
 @section('breadcrumb', 'DASHBOARD')
 @section('page-heading', 'Dashboard OVERVIEW')
+@section('page-subtitle', 'SJI-001 · Grand Indonesia / Pantau sajian, jaga kualitas.')
 
 @section('content')
     @php
@@ -42,7 +43,7 @@
         >
             <div class="stat-grid dashboard__summary" aria-label="Statistik ringkasan">
                 <x-kartu-ringkasan
-                    label="Pendapatan hari ini"
+                    label="Penjualan per jam"
                     :value="$dashboard['sales']['today']['revenue'] !== null
                         ? 'Rp'.number_format($dashboard['sales']['today']['revenue'], 0, ',', '.')
                         : 'Rp0'"
@@ -64,15 +65,13 @@
                     class="dashboard__summary-card"
                 />
                 <x-kartu-ringkasan
-                    label="Total stok"
-                    :value="$slotSummary['total_capacity'] > 0
-                        ? $slotSummary['total_stock'].' / '.$slotSummary['total_capacity']
-                        : '—'"
+                    label="Stok tersedia"
+                    :value="$slotSummary['total'] > 0 ? $slotSummary['filled'].' / '.$slotSummary['total'] : '—'"
                     :detail="$slotSummary['percent'] !== null
                         ? $slotSummary['percent'].'% terisi · '.$slotSummary['empty'].' slot kosong'
                         : 'Data slot tidak tersedia dari API.'"
                     icon-name="box"
-                        class="dashboard__summary-card"
+                    class="dashboard__summary-card"
                 />
                 <x-kartu-ringkasan
                     label="Suhu mesin"
@@ -96,21 +95,20 @@
             </div>
         </section>
 
-        <section class="dashboard__split-grid dashboard__split-grid--charts" aria-label="Pendapatan dan riwayat suhu mesin">
+        <section class="dashboard__split-grid dashboard__split-grid--charts" aria-label="Penjualan per jam dan riwayat suhu mesin">
             <x-panel
-                title="Grafik pendapatan"
-                description="Pendapatan lima jam terakhir atau Senin sampai Jumat."
+                title="Penjualan per jam"
+                description="Omzet lima jam terakhir sampai jam saat ini."
                 class="dashboard__panel dashboard__panel--sales"
-                data-revenue-chart-panel
             >
-                <div class="chart-card__controls" aria-label="Filter grafik pendapatan">
-                    <button class="chart-card__control chart-card__control--active" type="button" data-chart-period="Jam">Per Jam</button>
-                    <button class="chart-card__control" type="button" data-chart-period="Hari">Per Hari</button>
-                </div>
                 <div class="dashboard__sales-summary" aria-label="Ringkasan periode penjualan">
                     <div>
                         <span>Total 5 jam</span>
                         <strong>Rp{{ number_format($dashboard['sales']['hour']['total_revenue'], 0, ',', '.') }}</strong>
+                    </div>
+                    <div>
+                        <span>Perubahan vs periode sebelumnya</span>
+                        <strong>—</strong>
                     </div>
                 </div>
                 <div class="chart-card__plot dashboard__sales-chart">
@@ -120,10 +118,8 @@
                         data-chart-type="bar"
                         data-chart-labels='@json($dashboard['sales']['chart']['hour']['labels'])'
                         data-chart-values='@json($dashboard['sales']['chart']['hour']['values'])'
-                        data-chart-alt-labels='@json($dashboard['sales']['chart']['day']['labels'])'
-                        data-chart-alt-values='@json($dashboard['sales']['chart']['day']['values'])'
                         data-chart-value-format="currency"
-                        aria-label="Grafik pendapatan lima jam terakhir"
+                        aria-label="Grafik omzet penjualan lima jam terakhir"
                         role="img"
                     ></canvas>
                 </div>

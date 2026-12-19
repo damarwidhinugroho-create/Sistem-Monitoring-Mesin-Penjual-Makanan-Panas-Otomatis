@@ -1803,43 +1803,6 @@ button:focus-visible, a:focus-visible, input:focus-visible {
     flex: 0 0 20px;
 }
 
-.sidebar__notification {
-    display: flex;
-    width: 100%;
-    min-height: 44px;
-    flex: 0 0 auto;
-    align-items: center;
-    gap: var(--space-sm);
-    margin-top: var(--space-md);
-    border: 1.5px solid var(--sidebar-border);
-    border-radius: var(--radius-card);
-    padding: 0 14px;
-    background: transparent;
-    color: var(--sidebar-text);
-    font-size: var(--type-label);
-    font-weight: 700;
-    cursor: pointer;
-}
-
-.sidebar__notification:hover {
-    border-color: var(--sidebar-accent);
-    background: var(--sidebar-glass);
-}
-
-.sidebar__notification .icon {
-    width: 18px;
-    height: 18px;
-    flex: 0 0 18px;
-    color: var(--sidebar-accent);
-}
-
-.sidebar__notification span {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
 .sidebar__badge {
     display: grid;
     min-width: 24px;
@@ -1996,7 +1959,7 @@ button:focus-visible, a:focus-visible, input:focus-visible {
 .dashboard__sales-chart,
 .dashboard__temperature-chart {
     border-radius: 0;
-    padding: 24px 8px 12px;
+    padding: 16px 0 8px;
 }
 
 .sales__chart .chart-card {
