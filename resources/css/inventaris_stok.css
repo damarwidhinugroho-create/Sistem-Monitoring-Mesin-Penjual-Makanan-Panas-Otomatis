@@ -443,11 +443,85 @@
 
 /* Riwayat restock, tombol halaman, dan gaya tombol umum. */
 .restock {
-    overflow: hidden;
+    overflow: visible;
 }
 
 .restock__heading {
+    display: flex;
+    width: 100%;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
     padding: 15px 16px;
+    border-bottom: var(--border-width) solid var(--border-light);
+}
+
+.restock__table {
+    border-collapse: separate;
+    border-spacing: 0;
+}
+
+.restock__table thead th {
+    border-bottom: var(--border-width) solid var(--border-light);
+    background: var(--card);
+    color: var(--text-secondary);
+    font-size: var(--type-label);
+    letter-spacing: .02em;
+}
+
+.restock__table tbody td {
+    border-bottom: var(--border-width) solid var(--border-light);
+}
+
+.restock__table tbody tr:last-child td {
+    border-bottom: 0;
+}
+
+.restock__empty {
+    height: 90px;
+    color: var(--text-secondary);
+    text-align: center;
+}
+
+.restock__date-filter {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--text-secondary);
+    font-size: var(--font-size-xs);
+    font-weight: 700;
+}
+
+.restock__date-filter input {
+    min-height: 38px;
+    border: 1.5px solid var(--brand-primary);
+    border-radius: var(--radius-sm);
+    padding: 7px 10px;
+    background: var(--brand-primary-dark);
+    color: #FFFFFF;
+    font-size: var(--font-size-xs);
+    font-family: inherit;
+}
+
+.restock__date-filter input::-webkit-calendar-picker-indicator {
+    cursor: pointer;
+    filter: invert(1);
+}
+
+@media (max-width: 520px) {
+    .restock__heading {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+
+    .restock__date-filter,
+    .restock__date-filter input {
+        width: 100%;
+    }
+
+    .restock__date-filter input {
+        flex: 1;
+    }
 }
 
 .pagination {

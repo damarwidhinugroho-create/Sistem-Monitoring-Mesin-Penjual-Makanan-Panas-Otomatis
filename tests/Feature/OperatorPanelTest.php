@@ -10,11 +10,34 @@ use Illuminate\Http\Client\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
+use App\Services\RestockHistoryStore;
 use Tests\TestCase;
 
 class OperatorPanelTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_restock_history_keeps_25_entries_and_filters_by_date(): void
+    {
+        $store = app(RestockHistoryStore::class);
+
+        for ($index = 1; $index <= 26; $index++) {
+            $store->add([
+                'date' => "01/12/2026 {$index}:00",
+                'occurred_at' => "2026-12-01T{$index}:00:00+07:00",
+                'slot' => 'A'.$index,
+                'product' => 'Produk '.$index,
+                'quantity' => "+{$index}",
+            ]);
+        }
+
+        $entries = $store->all();
+        $this->assertCount(25, $entries);
+        $this->assertSame('Produk 2', $entries[0]['product']);
+        $this->assertSame('Produk 26', $entries[24]['product']);
+        $this->assertCount(25, $store->filterByDate($entries, '2026-12-01'));
+        $this->assertSame([], $store->filterByDate($entries, '2026-12-02'));
+    }
 
     public function test_inventory_page_renders_stock_sort_dropdowns(): void
     {
@@ -29,6 +52,7 @@ class OperatorPanelTest extends TestCase
             ->assertSee('data-inventory-sort="life-stock"', false)
             ->assertSee('data-inventory-sort="life-duration"', false)
             ->assertSee('data-inventory-sort="slots"', false)
+            ->assertSee('data-restock-date', false)
             ->assertSee('Habis')
             ->assertSee('Aman');
     }

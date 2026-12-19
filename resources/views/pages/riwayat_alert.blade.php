@@ -12,15 +12,7 @@
 
     <div class="history-alert__heading">
         <div class="history-alert__toolbar">
-            <label class="history-alert__date-filter">
-                <span>Periode</span>
-                <input
-                    type="date"
-                    max="{{ now('Asia/Jakarta')->toDateString() }}"
-                    data-alert-date
-                    aria-label="Filter tanggal alert"
-                >
-            </label>
+            <x-single-date-picker label="Periode" data-alert-date />
             <div class="history-alert__filters" role="group" aria-label="Filter alert" data-alert-filter>
                 <button class="history-alert__filter is-active" type="button" data-filter="all" aria-pressed="true">Semua</button>
                 <button class="history-alert__filter" type="button" data-filter="Critical" aria-pressed="false">Critical</button>

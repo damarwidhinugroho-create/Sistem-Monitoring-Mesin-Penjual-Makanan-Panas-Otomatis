@@ -168,12 +168,16 @@
     <section class="surface restock" aria-label="Riwayat restok">
         <header class="restock__heading">
             <h2 class="panel__title">Riwayat Restok</h2>
+            <x-single-date-picker label="Periode" data-restock-date />
         </header>
 
         <div data-paginated-list data-item-label="entri" data-page-size="6">
             <x-tabel-data class="restock__table" :headers="['TANGGAL & WAKTU', 'SLOT', 'PRODUK', 'JUMLAH TAMBAH']">
+                <tr data-restock-empty hidden>
+                    <td colspan="4" class="restock__empty">Tidak ada riwayat restok untuk tanggal yang dipilih.</td>
+                </tr>
                 @forelse ($inventory['restockHistory'] as $log)
-                    <tr data-pagination-row>
+                    <tr data-pagination-row data-restock-row data-restock-date-value="{{ $log['occurred_at'] ?? '' }}">
                         <td>{{ $log['date'] }}</td>
                         <td>{{ $log['slot'] }}</td>
                         <td>{{ $log['product'] }}</td>

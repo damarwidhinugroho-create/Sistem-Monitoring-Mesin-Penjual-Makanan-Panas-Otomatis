@@ -65,24 +65,36 @@
     width: 100%;
     min-width: 0;
     max-width: 100%;
-    border: var(--border-card-width) solid var(--stock-empty);
+    border: var(--border-card-width) solid var(--safe);
     border-radius: var(--radius-card);
     padding: 18px;
     background: linear-gradient(
         to bottom,
-        var(--stock-empty) 0%,
-        #E9D4D1 48%,
+        var(--safe) 0%,
+        var(--safe-light) 48%,
         #FFFFFF 100%
     );
     box-shadow: 0 4px 14px rgb(31 41 55 / 10%);
 }
 
 .dashboard__overview--rendah {
-    border-color: var(--stock-empty);
+    border-color: var(--warning);
+    background: linear-gradient(
+        to bottom,
+        var(--warning) 0%,
+        var(--warning-light) 48%,
+        #FFFFFF 100%
+    );
 }
 
 .dashboard__overview--habis {
     border-color: var(--stock-empty);
+    background: linear-gradient(
+        to bottom,
+        var(--stock-empty) 0%,
+        #E9D4D1 48%,
+        #FFFFFF 100%
+    );
 }
 
 .dashboard__overview--tidak-tersedia {

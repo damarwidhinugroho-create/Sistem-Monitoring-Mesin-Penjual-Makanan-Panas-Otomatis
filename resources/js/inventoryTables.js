@@ -1,5 +1,13 @@
 import { paginateList } from './utils/paginateList';
 
+export function filterRestockEntries(entries, date) {
+    if (!date) {
+        return entries;
+    }
+
+    return entries.filter((entry) => entry.dataset.restockDateValue?.startsWith(date));
+}
+
 document.querySelectorAll('[data-paginated-list]').forEach((list) => {
     const rows = Array.from(list.querySelectorAll('[data-pagination-row]'));
     const configuredPageSize = Number(list.dataset.pageSize);
@@ -60,4 +68,23 @@ document.querySelectorAll('[data-paginated-list]').forEach((list) => {
 
     stockSortSelect?.addEventListener('change', () => applyLifeSort(stockSortSelect));
     durationSortSelect?.addEventListener('change', () => applyLifeSort(durationSortSelect));
+
+    const dateInput = list.closest('.restock')?.querySelector('[data-restock-date]');
+    if (dateInput) {
+        dateInput.addEventListener('change', () => {
+            if (dateInput.value && dateInput.value > dateInput.max) {
+                dateInput.value = dateInput.max;
+            }
+
+            const filteredRows = filterRestockEntries(originalRows, dateInput.value);
+            pager?.setItems(filteredRows);
+            const emptyRow = list.querySelector('[data-restock-empty]');
+            if (emptyRow) {
+                emptyRow.hidden = filteredRows.length > 0;
+                if (filteredRows.length === 0) {
+                    emptyRow.closest('tbody')?.append(emptyRow);
+                }
+            }
+        });
+    }
 });
