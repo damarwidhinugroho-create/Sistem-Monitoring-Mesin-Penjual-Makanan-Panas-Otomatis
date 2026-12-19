@@ -81,6 +81,12 @@
 .dashboard__overview--habis {
     --dashboard-glow: rgb(214 69 69 / 24%);
     border-color: var(--stock-empty);
+    background: linear-gradient(
+        to bottom,
+        var(--stock-empty) 0%,
+        #E9D4D1 48%,
+        #FFFFFF 100%
+    );
 }
 
 .dashboard__overview--tidak-tersedia {

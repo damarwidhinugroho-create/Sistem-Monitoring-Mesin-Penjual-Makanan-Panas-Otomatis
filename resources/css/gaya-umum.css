@@ -1302,6 +1302,187 @@ button:focus-visible, a:focus-visible, input:focus-visible {
     color: var(--text-primary);
 }
 
+/* Kalender tunggal yang dipakai oleh filter tanggal Alert dan Stok. */
+.single-date-picker {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-sm);
+}
+
+.single-date-picker__native {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    pointer-events: none;
+}
+
+.single-date-picker__label {
+    color: var(--text-secondary);
+    font-size: var(--font-size-xs);
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.single-date-picker__trigger {
+    display: inline-flex;
+    min-width: 150px;
+    min-height: 38px;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-sm);
+    border: 1.5px solid var(--brand-primary);
+    border-radius: var(--radius-sm);
+    padding: var(--space-sm) var(--space-md);
+    background: var(--card);
+    color: var(--text-primary);
+    font-size: var(--font-size-xs);
+    font-family: inherit;
+}
+
+.single-date-picker__trigger svg {
+    width: 16px;
+    height: 16px;
+    flex: 0 0 16px;
+    fill: none;
+    stroke: var(--brand-primary);
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-width: 1.5;
+}
+
+.single-date-picker__panel {
+    position: absolute;
+    z-index: 40;
+    top: calc(100% + 8px);
+    right: 0;
+    display: flex;
+    flex-direction: column;
+    width: 320px;
+    max-width: calc(100vw - 28px);
+    border: var(--border-width) solid var(--border);
+    border-radius: var(--radius-card);
+    padding: var(--space-md);
+    background: var(--card);
+    box-shadow: var(--surface-shadow);
+}
+
+.single-date-picker__panel[hidden] {
+    display: none;
+}
+
+.single-date-picker__navigation {
+    display: grid;
+    grid-template-columns: 38px 1fr 38px;
+    align-items: center;
+    gap: var(--space-sm);
+    margin-bottom: var(--space-sm);
+}
+
+.single-date-picker__navigation strong {
+    text-align: center;
+    font-size: var(--font-size-sm);
+}
+
+.single-date-picker__navigation button,
+.single-date-picker__day,
+.single-date-picker__clear {
+    border: var(--border-width) solid var(--border-light);
+    border-radius: var(--radius-sm);
+    background: var(--card);
+    color: var(--text-primary);
+    font-family: inherit;
+}
+
+.single-date-picker__navigation button {
+    min-height: 38px;
+    font-size: var(--font-size-lg);
+    font-weight: 700;
+}
+
+@media (max-width: 520px) {
+    .single-date-picker {
+        display: flex;
+        width: 100%;
+        max-width: 100%;
+    }
+
+    .single-date-picker__panel {
+        top: calc(100% + 8px);
+        right: 0;
+        left: auto;
+        width: min(320px, calc(100vw - 28px));
+        max-width: calc(100vw - 28px);
+    }
+
+    .single-date-picker__trigger {
+        min-width: 140px;
+    }
+}
+
+.single-date-picker__navigation button:disabled {
+    cursor: default;
+    opacity: .45;
+}
+
+.single-date-picker__week,
+.single-date-picker__days {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 4px;
+}
+
+.single-date-picker__week {
+    margin-bottom: 4px;
+    color: var(--text-muted);
+    font-size: var(--font-size-xs);
+    text-align: center;
+}
+
+.single-date-picker__day {
+    aspect-ratio: 1;
+    min-height: 38px;
+    padding: 0;
+    font-size: var(--font-size-xs);
+}
+
+.single-date-picker__day:hover:not(:disabled),
+.single-date-picker__day.is-selected {
+    border-color: var(--brand-primary);
+    background: var(--brand-primary);
+    color: var(--white);
+}
+
+.single-date-picker__day.is-today:not(.is-selected) {
+    border-color: var(--sidebar-accent);
+    box-shadow: inset 0 0 0 1px var(--sidebar-accent);
+}
+
+.single-date-picker__day:disabled {
+    border-color: transparent;
+    background: transparent;
+    color: var(--text-muted);
+    cursor: default;
+    opacity: .55;
+}
+
+.single-date-picker__blank {
+    aspect-ratio: 1;
+}
+
+.single-date-picker__clear {
+    width: 100%;
+    min-height: 38px;
+    margin-top: var(--space-sm);
+    border: 0;
+    background: transparent;
+    color: var(--brand-primary);
+    font-size: var(--font-size-xs);
+    font-weight: 700;
+}
+
 @keyframes dropdown-option-enter {
     from { opacity: 0; transform: translateY(var(--motion-rise)); }
     to { opacity: 1; transform: translateY(0); }
