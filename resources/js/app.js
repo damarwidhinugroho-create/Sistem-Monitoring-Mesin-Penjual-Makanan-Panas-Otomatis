@@ -20,8 +20,7 @@ if (hasCharts) {
     import('./salesFilter.js');
 }
 
-if (document.querySelector('[data-alert-filter]')) {
-    import('./periodPicker.js');
+if (document.querySelector('[data-alert-filters]')) {
     import('./riwayatAlert.js');
 }
 

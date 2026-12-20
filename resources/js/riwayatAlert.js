@@ -1,4 +1,4 @@
-const root = document.querySelector('[data-alert-filter]');
+const root = document.querySelector('[data-alert-filters]');
 
 if (root) {
     const alertRecords = window.operatorAlertRecords ?? [];
@@ -7,13 +7,11 @@ if (root) {
     const controls = document.querySelector('[data-alert-controls]');
     const count = document.querySelector('[data-alert-count]');
     const pagination = document.querySelector('[data-alert-pagination]');
-    const viewAllButton = document.querySelector('[data-alert-view-all]');
     const pageSize = 6;
-    let selectedFilter = 'all';
+    let selectedPriority = 'all';
+    let selectedStatus = 'all';
     let currentPage = 1;
-    let showAll = false;
-    let selectedMonth = '';
-    let selectedYear = '';
+    let selectedDate = '';
 
     const formatTime = (value) => new Intl.DateTimeFormat('id-ID', {
         hour: '2-digit',
@@ -29,17 +27,28 @@ if (root) {
         return `${day} ${month} - ${formatTime(value)}`;
     };
 
-    const visibleAlerts = () => alertRecords
-        .filter((alert) => {
-            const occurredAt = new Date(alert.occurredAt);
-            const matchesType = selectedFilter === 'all'
-                || (selectedFilter === 'Unresolved' ? alert.status === 'Unresolved' : alert.priority === selectedFilter);
+    const localDateKey = (value) => {
+        const date = new Date(value);
+        const year = date.getFullYear();
+        const month = String(date.getMonth() + 1).padStart(2, '0');
+        const day = String(date.getDate()).padStart(2, '0');
 
-            return matchesType
-                && (!selectedMonth || occurredAt.getMonth() + 1 === Number(selectedMonth))
-                && (!selectedYear || occurredAt.getFullYear() === Number(selectedYear));
-        })
-        .sort((left, right) => new Date(right.occurredAt) - new Date(left.occurredAt));
+        return `${year}-${month}-${day}`;
+    };
+
+    const latestAlerts = [...alertRecords]
+        .sort((left, right) => new Date(right.occurredAt) - new Date(left.occurredAt))
+        .slice(0, 50);
+
+    const visibleAlerts = () => latestAlerts
+        .filter((alert) => {
+            const matchesPriority = selectedPriority === 'all' || alert.priority === selectedPriority;
+            const matchesStatus = selectedStatus === 'all' || alert.status === selectedStatus;
+
+            return matchesPriority
+                && matchesStatus
+                && (!selectedDate || localDateKey(alert.occurredAt) === selectedDate);
+        });
 
     const makeCell = (className, text) => {
         const cell = document.createElement('td');
@@ -99,9 +108,9 @@ if (root) {
 
     const renderPagination = (pageCount) => {
         pagination.replaceChildren();
-        pagination.hidden = showAll || pageCount <= 1;
+        pagination.hidden = pageCount <= 1;
 
-        if (showAll || pageCount <= 1) {
+        if (pageCount <= 1) {
             return;
         }
 
@@ -141,22 +150,19 @@ if (root) {
     };
 
     const render = () => {
-        if (!tableBody || !emptyRow || !controls || !count || !pagination || !viewAllButton) {
+        if (!tableBody || !emptyRow || !controls || !count || !pagination) {
             return;
         }
 
         const alerts = visibleAlerts();
         const pageCount = Math.ceil(alerts.length / pageSize);
         currentPage = Math.min(currentPage, Math.max(pageCount, 1));
-        const start = showAll ? 0 : (currentPage - 1) * pageSize;
-        const end = showAll ? alerts.length : Math.min(start + pageSize, alerts.length);
+        const start = (currentPage - 1) * pageSize;
+        const end = Math.min(start + pageSize, alerts.length);
         const pageAlerts = alerts.slice(start, end);
         tableBody.replaceChildren();
         controls.hidden = alerts.length <= pageSize;
-        count.textContent = showAll
-            ? `Menampilkan semua ${alerts.length} alert`
-            : `Menampilkan ${alerts.length === 0 ? 0 : start + 1}–${end} dari ${alerts.length} alert`;
-        viewAllButton.textContent = showAll ? 'Tampilkan per halaman' : 'Lihat semua';
+        count.textContent = `Menampilkan ${alerts.length === 0 ? 0 : start + 1}–${end} dari ${alerts.length} alert`;
 
         if (pageAlerts.length === 0) {
             emptyRow.hidden = false;
@@ -175,28 +181,26 @@ if (root) {
             return;
         }
 
-        selectedFilter = button.dataset.filter;
+        const filterGroup = button.closest('[data-alert-filter-group]');
+        if (!filterGroup) return;
+
+        const groupName = filterGroup.dataset.alertFilterGroup;
+        const currentValue = groupName === 'priority' ? selectedPriority : selectedStatus;
+        const nextValue = button.dataset.filter === currentValue ? 'all' : button.dataset.filter;
+
+        if (groupName === 'priority') {
+            selectedPriority = nextValue;
+        } else {
+            selectedStatus = nextValue;
+        }
+
         currentPage = 1;
-        showAll = false;
-        root.querySelectorAll('[data-filter]').forEach((filterButton) => {
-            const active = filterButton === button;
+        filterGroup.querySelectorAll('[data-filter]').forEach((filterButton) => {
+            const isAll = groupName === 'priority' && nextValue === 'all' && filterButton.dataset.filter === 'all';
+            const active = isAll || (nextValue !== 'all' && filterButton.dataset.filter === nextValue);
             filterButton.classList.toggle('is-active', active);
             filterButton.setAttribute('aria-pressed', String(active));
         });
-        render();
-    });
-
-    document.querySelector('[data-period-picker][data-context="alerts"]')?.addEventListener('periodchange', (event) => {
-        selectedMonth = event.currentTarget.dataset.month;
-        selectedYear = event.currentTarget.dataset.year;
-        currentPage = 1;
-        showAll = false;
-        render();
-    });
-
-    viewAllButton?.addEventListener('click', () => {
-        showAll = !showAll;
-        currentPage = 1;
         render();
     });
 
@@ -210,6 +214,121 @@ if (root) {
         currentPage = Number(button.dataset.page);
         render();
     });
+
+    const datePicker = document.querySelector('[data-alert-date-picker]');
+    if (datePicker) {
+        const trigger = datePicker.querySelector('[data-alert-date-trigger]');
+        const panel = datePicker.querySelector('.history-alert__calendar');
+        const label = datePicker.querySelector('[data-alert-date-label]');
+        const days = datePicker.querySelector('[data-alert-calendar-days]');
+        const monthLabel = datePicker.querySelector('[data-alert-calendar-month]');
+        const previousButton = datePicker.querySelector('[data-alert-calendar-prev]');
+        const nextButton = datePicker.querySelector('[data-alert-calendar-next]');
+        const todayKey = datePicker.dataset.today;
+        const [todayYear, todayMonth, todayDay] = todayKey.split('-').map(Number);
+        const today = new Date(todayYear, todayMonth - 1, todayDay);
+        let visibleMonth = new Date(today.getFullYear(), today.getMonth(), 1);
+
+        const closeCalendar = () => {
+            panel.hidden = true;
+            trigger.setAttribute('aria-expanded', 'false');
+        };
+
+        const renderCalendar = () => {
+            const year = visibleMonth.getFullYear();
+            const month = visibleMonth.getMonth();
+            const firstWeekday = new Date(year, month, 1).getDay();
+            const daysInMonth = new Date(year, month + 1, 0).getDate();
+            const currentMonth = new Date(today.getFullYear(), today.getMonth(), 1);
+            monthLabel.textContent = new Intl.DateTimeFormat('id-ID', {
+                month: 'long',
+                year: 'numeric',
+            }).format(visibleMonth);
+            previousButton.disabled = year === 1970 && month === 0;
+            nextButton.disabled = visibleMonth >= currentMonth;
+            days.replaceChildren();
+
+            for (let index = 0; index < firstWeekday; index += 1) {
+                const spacer = document.createElement('span');
+                spacer.setAttribute('aria-hidden', 'true');
+                days.append(spacer);
+            }
+
+            for (let day = 1; day <= daysInMonth; day += 1) {
+                const date = new Date(year, month, day);
+                const dateKey = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.textContent = String(day);
+                button.dataset.alertDate = dateKey;
+                button.disabled = date > today;
+                button.setAttribute('aria-label', new Intl.DateTimeFormat('id-ID', {
+                    dateStyle: 'full',
+                }).format(date));
+                button.setAttribute('aria-pressed', String(dateKey === selectedDate));
+                if (dateKey === todayKey) button.setAttribute('aria-current', 'date');
+                if (dateKey === selectedDate) button.classList.add('is-selected');
+                days.append(button);
+            }
+        };
+
+        trigger.addEventListener('click', () => {
+            const opening = panel.hidden;
+            if (opening) renderCalendar();
+            panel.hidden = !opening;
+            trigger.setAttribute('aria-expanded', String(opening));
+        });
+
+        previousButton.addEventListener('click', () => {
+            visibleMonth = new Date(visibleMonth.getFullYear(), visibleMonth.getMonth() - 1, 1);
+            renderCalendar();
+        });
+
+        nextButton.addEventListener('click', () => {
+            const currentMonth = new Date(today.getFullYear(), today.getMonth(), 1);
+            if (visibleMonth < currentMonth) {
+                visibleMonth = new Date(visibleMonth.getFullYear(), visibleMonth.getMonth() + 1, 1);
+                renderCalendar();
+            }
+        });
+
+        days.addEventListener('click', (event) => {
+            const button = event.target.closest('[data-alert-date]');
+            if (!button || button.disabled) return;
+
+            selectedDate = button.dataset.alertDate;
+            datePicker.dataset.selectedDate = selectedDate;
+            label.textContent = new Intl.DateTimeFormat('id-ID', {
+                dateStyle: 'medium',
+            }).format(new Date(`${selectedDate}T00:00:00`));
+            currentPage = 1;
+            closeCalendar();
+            render();
+        });
+
+        datePicker.querySelector('[data-alert-calendar-clear]')?.addEventListener('click', () => {
+            selectedDate = '';
+            datePicker.dataset.selectedDate = '';
+            label.textContent = 'Filter Tanggal';
+            currentPage = 1;
+            closeCalendar();
+            render();
+            trigger.focus();
+        });
+
+        document.addEventListener('click', (event) => {
+            if (!datePicker.contains(event.target)) closeCalendar();
+        });
+
+        document.addEventListener('scroll', closeCalendar, true);
+
+        datePicker.addEventListener('keydown', (event) => {
+            if (event.key === 'Escape' && !panel.hidden) {
+                closeCalendar();
+                trigger.focus();
+            }
+        });
+    }
 
     render();
 }
