@@ -6,13 +6,20 @@ const exitDuration = durationInSeconds('--motion-exit-duration', 160);
 const reducedDuration = durationInSeconds('--motion-reduced-duration', 120);
 const popoverScale = Number.parseFloat(rootStyles.getPropertyValue('--motion-popover-scale')) || 0.95;
 
-const closeSelect = (wrapper, restoreFocus = false) => {
+const closeSelect = (wrapper, restoreFocus = false, immediate = false) => {
     const trigger = wrapper.querySelector('.custom-select__trigger');
     const listbox = wrapper.querySelector('[role="listbox"]');
     if (!trigger || !listbox || listbox.hidden) return;
     trigger.setAttribute('aria-expanded', 'false');
     trigger.removeAttribute('aria-activedescendant');
     if (restoreFocus) trigger.focus();
+    if (immediate) {
+        listbox.getAnimations().forEach((animation) => animation.cancel());
+        listbox.hidden = true;
+        delete wrapper.dataset.closing;
+        return;
+    }
+
     wrapper.dataset.closing = 'true';
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const animation = listbox.animate(
@@ -74,10 +81,10 @@ document.querySelectorAll('select:not([data-calendar-value])').forEach((select) 
         });
     };
 
-    const setActiveOption = (index) => {
+    const setActiveOption = (index, scrollIntoView = true) => {
         activeIndex = Math.max(0, Math.min(index, optionNodes.length - 1));
         trigger.setAttribute('aria-activedescendant', optionNodes[activeIndex].id);
-        optionNodes[activeIndex].scrollIntoView?.({ block: 'nearest' });
+        if (scrollIntoView) optionNodes[activeIndex].scrollIntoView?.({ block: 'nearest' });
     };
 
     const open = (index = select.selectedIndex) => {
@@ -85,7 +92,7 @@ document.querySelectorAll('select:not([data-calendar-value])').forEach((select) 
         delete wrapper.dataset.closing;
         listbox.hidden = false;
         trigger.setAttribute('aria-expanded', 'true');
-        setActiveOption(Math.max(0, index));
+        setActiveOption(Math.max(0, index), false);
         const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
         listbox.animate(
             [{ opacity: 0, transform: reduced ? 'scale(1)' : `scale(${popoverScale})` }, { opacity: 1, transform: 'scale(1)' }],
@@ -98,7 +105,7 @@ document.querySelectorAll('select:not([data-calendar-value])').forEach((select) 
         select.selectedIndex = index;
         renderValue();
         select.dispatchEvent(new Event('change', { bubbles: true }));
-        closeSelect(wrapper);
+        closeSelect(wrapper, false, true);
         trigger.focus();
     };
 
@@ -153,7 +160,10 @@ document.querySelectorAll('select:not([data-calendar-value])').forEach((select) 
         if (option) choose(Number(option.dataset.optionIndex));
     });
 
-    select.addEventListener('change', renderValue);
+    select.addEventListener('change', () => {
+        renderValue();
+        closeSelect(wrapper, false, true);
+    });
 });
 
 document.addEventListener('click', (event) => {
@@ -161,3 +171,10 @@ document.addEventListener('click', (event) => {
         if (!wrapper.contains(event.target)) closeSelect(wrapper);
     });
 });
+
+document.addEventListener('scroll', () => {
+    document.querySelectorAll('.custom-select').forEach((wrapper) => {
+        const listbox = wrapper.querySelector('[role="listbox"]');
+        if (listbox && !listbox.hidden) closeSelect(wrapper, false, true);
+    });
+}, true);

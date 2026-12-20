@@ -671,6 +671,27 @@ class OperatorPanelTest extends TestCase
         }
     }
 
+    public function test_inventory_page_renders_stock_and_duration_filters(): void
+    {
+        $this->fakeInventoryApi();
+
+        $this->post('/login', [
+            'username' => 'Budi',
+            'password' => 'budi123',
+        ]);
+
+        $this->get('/inventory')
+            ->assertOk()
+            ->assertSee('data-shelf-stock-filter', false)
+            ->assertSee('data-stock-quantity=', false)
+            ->assertSee('value="ascending"', false)
+            ->assertSee('value="descending"', false)
+            ->assertSee('data-shelf-duration-sort', false)
+            ->assertSee('data-slot-stock-sort', false)
+            ->assertSee('data-slot-stock-quantity=', false)
+            ->assertSee('data-duration-timestamp=', false);
+    }
+
     public function test_inventory_summary_uses_current_empty_slot_count_and_does_not_invent_expiry_data(): void
     {
         $this->fakeInventoryApi();

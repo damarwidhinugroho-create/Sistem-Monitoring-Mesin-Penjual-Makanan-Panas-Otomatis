@@ -10,6 +10,16 @@ use Illuminate\Http\RedirectResponse;
 
 class InventoryController extends Controller
 {
+    private const INITIAL_RESTOCK_HISTORY = [
+        ['date' => '02/10/2026 09:00', 'slot' => 'A1', 'product' => 'Mie Tarempa', 'quantity' => '+6'],
+        ['date' => '01/10/2026 10:00', 'slot' => 'A1', 'product' => 'Mie Tarempa', 'quantity' => '+4'],
+        ['date' => '01/10/2026 08:00', 'slot' => 'A2', 'product' => 'Luti Gendang', 'quantity' => '+10'],
+        ['date' => '30/10/2026 13:00', 'slot' => 'A3', 'product' => 'Mie Sagu', 'quantity' => '+4'],
+        ['date' => '30/10/2026 14:00', 'slot' => 'A1', 'product' => 'Mie Tarempa', 'quantity' => '+5'],
+    ];
+
+    private const MAX_RESTOCK_HISTORY = 25;
+
     public function index(ApiController $api): View
     {
         $machineData = $api->getMachineData();
@@ -21,6 +31,7 @@ class InventoryController extends Controller
             $slot = $row['slot_code'] ?? 'A'.$number;
             $price = (int) ($row['product']['price'] ?? 0);
             $restockedAt = $row['last_restocked_at'] ?? null;
+            $restockedAtDate = $restockedAt ? Carbon::parse($restockedAt) : null;
             $stock = (int) ($updates[$slot]['stock'] ?? $row['quantity'] ?? 0);
             $capacity = (int) ($row['maximum_stock'] ?? 0);
             $minimumStock = (int) ($row['minimum_stock'] ?? 0);
@@ -34,7 +45,8 @@ class InventoryController extends Controller
                 'stock' => $stock,
                 'capacity' => $capacity,
                 'minimum_stock' => $minimumStock,
-                'filled_at' => $updates[$slot]['filled_at'] ?? ($restockedAt ? Carbon::parse($restockedAt)->format('d/m/Y H:i') : '—'),
+                'filled_at' => $updates[$slot]['filled_at'] ?? $restockedAtDate?->format('d/m/Y H:i') ?? '—',
+                'filled_at_timestamp' => $updates[$slot]['filled_at_timestamp'] ?? $restockedAtDate?->timestamp,
                 'price' => $updates[$slot]['price'] ?? 'Rp '.number_format($price, 0, ',', '.'),
                 'price_value' => (int) ($updates[$slot]['price_value'] ?? $price),
                 'status' => $status,
@@ -64,7 +76,12 @@ class InventoryController extends Controller
             'status' => null,
             'stock_status' => $slot['status'],
             'stock_percent' => $slot['stock_percent'],
+            'duration_timestamp' => $slot['filled_at_timestamp'],
         ], $slots);
+        $restockHistory = array_slice(
+            array_values(session('operator.restock_history', self::INITIAL_RESTOCK_HISTORY)),
+            -self::MAX_RESTOCK_HISTORY
+        );
 
         return view('pages.inventory_stok', [
             'machineStatus' => $machineData['machineStatus'],
@@ -95,13 +112,7 @@ class InventoryController extends Controller
                 ],
                 'slots' => $slots,
                 'shelfLifeRows' => $shelfLifeRows,
-                'restockHistory' => $apiRows === [] ? [] : [
-                    ['date' => '02/10/2026 09:00', 'slot' => 'A1', 'product' => 'Mie Tarempa', 'quantity' => '+6'],
-                    ['date' => '01/10/2026 10:00', 'slot' => 'A1', 'product' => 'Mie Tarempa', 'quantity' => '+4'],
-                    ['date' => '01/10/2026 08:00', 'slot' => 'A2', 'product' => 'Luti Gendang', 'quantity' => '+10'],
-                    ['date' => '30/10/2026 13:00', 'slot' => 'A3', 'product' => 'Mie Sagu', 'quantity' => '+4'],
-                    ['date' => '30/10/2026 14:00', 'slot' => 'A1', 'product' => 'Mie Tarempa', 'quantity' => '+5'],
-                ],
+                'restockHistory' => $apiRows === [] ? [] : $restockHistory,
             ],
         ]);
     }
@@ -110,9 +121,13 @@ class InventoryController extends Controller
     {
         $attributes = $request->validated();
         $updates = session('operator.slot_updates', []);
+        $newStock = (int) $attributes['stock'];
+        $now = now('Asia/Jakarta');
+
         $updates[$slot] = array_merge($updates[$slot] ?? [], [
-            'stock' => (int) $attributes['stock'],
-            'filled_at' => now('Asia/Jakarta')->format('d/m/Y H:i'),
+            'stock' => $newStock,
+            'filled_at' => $now->format('d/m/Y H:i'),
+            'filled_at_timestamp' => $now->timestamp,
         ]);
 
         session(['operator.slot_updates' => $updates]);

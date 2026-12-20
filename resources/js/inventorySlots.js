@@ -4,7 +4,7 @@ const slotGrid = document.querySelector('.inventory__slot-grid');
 
 if (slotGrid) {
     const cards = Array.from(slotGrid.querySelectorAll('[data-slot-card]'));
-    paginateList({
+    const slotPagination = paginateList({
         items: cards,
         controls: document.querySelector('[data-slot-controls]'),
         count: document.querySelector('[data-slot-count]'),
@@ -12,6 +12,29 @@ if (slotGrid) {
         viewAllButton: document.querySelector('[data-slot-view-all]'),
         itemLabel: 'slot',
     });
+    const stockSort = document.querySelector('[data-slot-stock-sort]');
+    const emptyMessage = slotGrid.querySelector('[data-slot-filter-empty]');
+
+    if (stockSort && slotPagination) {
+        const applyStockSort = () => {
+            const sortedCards = [...cards];
+            const direction = stockSort.value === 'ascending' ? 1 : stockSort.value === 'descending' ? -1 : 0;
+
+            if (direction) {
+                sortedCards.sort((left, right) => (
+                    (Number(left.dataset.slotStockQuantity) - Number(right.dataset.slotStockQuantity)) * direction
+                ));
+            }
+
+            slotGrid.append(...sortedCards);
+            slotPagination.setItems(sortedCards);
+            if (emptyMessage) {
+                emptyMessage.hidden = sortedCards.length !== 0 || cards.length === 0;
+            }
+        };
+
+        stockSort.addEventListener('change', applyStockSort);
+    }
 }
 
 const slotDialog = document.querySelector('[data-slot-dialog]');
