@@ -1,30 +1,39 @@
 export function paginateList({ items, controls, count, pagination, viewAllButton, itemLabel, pageSize = 6 }) {
-    if (!controls || !count || !pagination || !viewAllButton || items.length <= pageSize) {
-        return;
-    }
-
+    const hasControls = Boolean(controls && count && pagination && viewAllButton);
+    let visibleItems = items;
     let currentPage = 1;
     let showAll = false;
-    controls.hidden = false;
 
     const render = () => {
-        const pageCount = Math.ceil(items.length / pageSize);
-        currentPage = Math.min(currentPage, pageCount);
-        const start = showAll ? 0 : (currentPage - 1) * pageSize;
-        const end = showAll ? items.length : Math.min(start + pageSize, items.length);
+        items.forEach((item) => {
+            item.hidden = true;
+        });
 
-        items.forEach((item, index) => {
-            item.hidden = index < start || index >= end;
+        if (!hasControls) {
+            visibleItems.forEach((item) => {
+                item.hidden = false;
+            });
+            return;
+        }
+
+        const pageCount = Math.ceil(visibleItems.length / pageSize);
+        controls.hidden = pageCount <= 1;
+        currentPage = pageCount > 0 ? Math.min(currentPage, pageCount) : 1;
+        const start = showAll ? 0 : (currentPage - 1) * pageSize;
+        const end = showAll ? visibleItems.length : Math.min(start + pageSize, visibleItems.length);
+
+        visibleItems.slice(start, end).forEach((item) => {
+            item.hidden = false;
         });
 
         count.textContent = showAll
-            ? `Menampilkan semua ${items.length} ${itemLabel}`
-            : `Menampilkan ${start + 1}–${end} dari ${items.length} ${itemLabel}`;
+            ? `Menampilkan semua ${visibleItems.length} ${itemLabel}`
+            : `Menampilkan ${visibleItems.length === 0 ? 0 : start + 1}–${end} dari ${visibleItems.length} ${itemLabel}`;
         viewAllButton.textContent = showAll ? 'Tampilkan per halaman' : 'Lihat semua';
-        pagination.hidden = showAll;
+        pagination.hidden = showAll || pageCount <= 1;
         pagination.replaceChildren();
 
-        if (showAll) {
+        if (showAll || pageCount <= 1) {
             return;
         }
 
@@ -59,24 +68,36 @@ export function paginateList({ items, controls, count, pagination, viewAllButton
         });
     };
 
-    pagination.addEventListener('click', (event) => {
-        const button = event.target instanceof Element
-            ? event.target.closest('[data-page]')
-            : null;
+    if (hasControls) {
+        controls.hidden = true;
+        pagination.addEventListener('click', (event) => {
+            const button = event.target instanceof Element
+                ? event.target.closest('[data-page]')
+                : null;
 
-        if (!button || button.disabled) {
-            return;
-        }
+            if (!button || button.disabled) {
+                return;
+            }
 
-        currentPage = Number(button.dataset.page);
-        render();
-    });
+            currentPage = Number(button.dataset.page);
+            render();
+        });
 
-    viewAllButton.addEventListener('click', () => {
-        showAll = !showAll;
-        currentPage = 1;
-        render();
-    });
+        viewAllButton.addEventListener('click', () => {
+            showAll = !showAll;
+            currentPage = 1;
+            render();
+        });
+    }
 
     render();
+
+    return {
+        setItems(nextItems) {
+            visibleItems = nextItems;
+            currentPage = 1;
+            showAll = false;
+            render();
+        },
+    };
 }

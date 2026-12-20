@@ -1,6 +1,7 @@
 import './bootstrap';
 import './interactions';
 import './alertNotifications.js';
+import './customSelect.js';
 
 if (document.querySelector('[data-dashboard-stage]')) {
     import('./dashboardSkeleton.js');
@@ -35,10 +36,6 @@ if (document.querySelector('[data-paginated-list]')) {
 
 if (document.querySelector('[data-slot-grid-wrapper]')) {
     import('./inventorySlots.js');
-}
-
-if (document.querySelector('select:not([data-calendar-value])')) {
-    import('./customSelect.js');
 }
 
 document.querySelectorAll('[data-password-toggle]').forEach((button) => {

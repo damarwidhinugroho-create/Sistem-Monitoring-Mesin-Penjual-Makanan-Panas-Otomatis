@@ -241,11 +241,15 @@ class SaleApiTest extends TestCase
 
         $this->get('/sales?period=hourly')
             ->assertOk()
-            ->assertSee('data-sales-period="jam"', false);
+            ->assertSee('data-sales-period="hari"', false)
+            ->assertSee('data-sales-period="minggu"', false)
+            ->assertDontSee('data-sales-period="jam"', false);
 
         $this->get('/sales')
             ->assertOk()
-            ->assertSee('data-sales-period="hari"', false);
+            ->assertSee('data-sales-period="hari"', false)
+            ->assertSee('data-sales-period="minggu"', false)
+            ->assertDontSee('data-sales-period="jam"', false);
     }
 
     public function test_sale_model_builds_weekly_chart_buckets(): void

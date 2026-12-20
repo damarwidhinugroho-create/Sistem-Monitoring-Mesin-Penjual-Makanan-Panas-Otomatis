@@ -52,6 +52,92 @@
     padding: 15px 16px;
 }
 
+.inventory__slots-tools {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+}
+
+.inventory__filter {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--text-secondary);
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+}
+
+.inventory__filter .custom-select {
+    position: relative;
+    min-width: 118px;
+}
+
+.inventory__filter .custom-select__trigger {
+    width: 100%;
+    min-width: 100%;
+    min-height: 36px;
+    border: 0;
+    border-radius: 12px;
+    padding: 7px 11px;
+    background: var(--brand-primary-dark);
+    color: var(--white);
+    font-size: 12px;
+}
+
+.inventory__filter .custom-select__trigger svg {
+    stroke: currentColor;
+}
+
+.inventory__filter .custom-select__options {
+    min-width: max-content;
+}
+
+.inventory__column-filter {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+}
+
+.inventory__column-filter .custom-select {
+    position: relative;
+    flex: 0 0 42px;
+    width: 42px;
+    min-width: 42px;
+}
+
+.inventory__column-filter .custom-select__value {
+    display: none;
+}
+
+.inventory__column-filter .custom-select__trigger {
+    width: 42px;
+    min-width: 42px;
+    min-height: 36px;
+    justify-content: center;
+    border: 0;
+    border-radius: 11px;
+    padding: 7px;
+    background: var(--brand-primary-dark);
+    color: var(--white);
+}
+
+.inventory__column-filter .custom-select__trigger svg {
+    stroke: currentColor;
+}
+
+.inventory__column-filter .custom-select__options {
+    min-width: max-content;
+}
+
+.inventory__filter-empty {
+    grid-column: 1 / -1;
+    padding: 24px 12px;
+    color: var(--text-secondary);
+    text-align: center;
+}
+
 .inventory__life .progress__track,
 .inventory__life .progress__fill {
     overflow: visible;
@@ -110,11 +196,18 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
+    gap: 16px;
     margin-bottom: 12px;
+}
+
+.inventory__slots-header > .panel__title {
+    color: var(--text-primary);
 }
 
 .inventory__legend {
     display: flex;
+    align-items: center;
+    flex-wrap: wrap;
     gap: 14px;
     font-size: 11px;
 }
@@ -466,6 +559,17 @@
 }
 
 @media (max-width: 560px) {
+    .inventory__slots-header {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+
+    .inventory__slots-tools {
+        width: 100%;
+        align-items: flex-start;
+        flex-wrap: wrap;
+    }
+
     .inventory__slot-grid {
         grid-template-columns: 1fr;
     }

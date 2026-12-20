@@ -20,34 +20,76 @@
             <h2 class="panel__title">Masa Simpan Makanan</h2>
         </header>
 
-        <div data-paginated-list data-item-label="produk" data-page-size="6">
-            <x-tabel-data class="inventory__life-table" :headers="['PRODUK', 'SUHU', 'STOK', 'DURASI DI MESIN', 'SISA WAKTU', 'STATUS']">
-                @forelse ($inventory['shelfLifeRows'] as $row)
-                    <tr data-pagination-row>
-                        <td>{{ $row['product'] }}</td>
-                        <td>{{ $row['temperature'] ?? '61°C' }}</td>
-                        <td>
-                            <x-progress-bar :percentage="$row['stock_percent']" :status="$row['stock_status']->value"
-                                :label="$row['stock'] . '/' . $row['capacity']" />
-                        </td>
-                        <td>{{ $row['duration'] ?? '—' }}</td>
-                        <td>{{ $row['remaining'] ?? '—' }}</td>
-                        <td>
-                            @if ($row['status'] !== null)
-                                <x-lencana-status :label="$row['status']->label()" :status="$row['status']->value" />
-                            @else
-                                —
-                            @endif
-                        </td>
-                    </tr>
-                @empty
-                    <tr>
-                        <td colspan="6" style="text-align:center; color:var(--text-secondary); padding:24px 12px;">
-                            Tidak ada data produk.
-                        </td>
-                    </tr>
-                @endforelse
-            </x-tabel-data>
+        <div data-paginated-list data-item-label="produk" data-page-size="6" data-shelf-life-list>
+            <div class="data-table-wrap">
+                <table class="data-table inventory__life-table">
+                    <thead>
+                        <tr>
+                            <th scope="col">PRODUK</th>
+                            <th scope="col">SUHU</th>
+                            <th scope="col">
+                                <div class="inventory__column-filter">
+                                    <span>STOK</span>
+                                    <select aria-label="Urutkan jumlah stok" data-shelf-stock-filter>
+                                        <option value="all">Semua</option>
+                                        <option value="ascending">Habis</option>
+                                        <option value="descending">Aman</option>
+                                    </select>
+                                </div>
+                            </th>
+                            <th scope="col">
+                                <div class="inventory__column-filter">
+                                    <span>DURASI DI MESIN</span>
+                                    <select aria-label="Urutkan durasi di mesin" data-shelf-duration-sort>
+                                        <option value="all">Semua</option>
+                                        <option value="newest">Terbaru</option>
+                                        <option value="oldest">Terlama</option>
+                                    </select>
+                                </div>
+                            </th>
+                            <th scope="col">SISA WAKTU</th>
+                            <th scope="col">STATUS</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @forelse ($inventory['shelfLifeRows'] as $row)
+                            <tr
+                                data-pagination-row
+                                data-stock-status="{{ $row['stock_status']->value }}"
+                                data-stock-quantity="{{ $row['stock'] }}"
+                                data-duration-timestamp="{{ $row['duration_timestamp'] ?? '' }}"
+                            >
+                                <td>{{ $row['product'] }}</td>
+                                <td>{{ $row['temperature'] ?? '61°C' }}</td>
+                                <td>
+                                    <x-progress-bar :percentage="$row['stock_percent']" :status="$row['stock_status']->value"
+                                        :label="$row['stock'] . '/' . $row['capacity']" />
+                                </td>
+                                <td>{{ $row['duration'] ?? '—' }}</td>
+                                <td>{{ $row['remaining'] ?? '—' }}</td>
+                                <td>
+                                    @if ($row['status'] !== null)
+                                        <x-lencana-status :label="$row['status']->label()" :status="$row['status']->value" />
+                                    @else
+                                        —
+                                    @endif
+                                </td>
+                            </tr>
+                        @empty
+                            <tr>
+                                <td colspan="6" style="text-align:center; color:var(--text-secondary); padding:24px 12px;">
+                                    Tidak ada data produk.
+                                </td>
+                            </tr>
+                        @endforelse
+                        <tr data-shelf-filter-empty hidden>
+                            <td colspan="6" class="inventory__filter-empty">
+                                Tidak ada produk yang sesuai dengan filter.
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
 
             <footer class="inventory__list-footer" data-pagination-controls hidden>
                 <p class="inventory__list-count" data-pagination-count aria-live="polite"></p>
@@ -82,16 +124,26 @@
     <section class="inventory__slots {{ $slotsWrapperClass }}" aria-label="Manajemen stok slot">
         <header class="inventory__slots-header">
             <h2 class="panel__title">Manajemen Stok</h2>
-            <div class="inventory__legend" aria-hidden="true">
-                <x-lencana-status label="Aman" status="aman" />
-                <x-lencana-status label="Rendah" status="rendah" />
-                <x-lencana-status label="Habis" status="habis" />
+            <div class="inventory__slots-tools">
+                <div class="inventory__filter">
+                    <span>Urutkan</span>
+                    <select aria-label="Urutkan jumlah stok kartu" data-slot-stock-sort>
+                        <option value="all">Semua</option>
+                        <option value="ascending">Habis</option>
+                        <option value="descending">Aman</option>
+                    </select>
+                </div>
+                <div class="inventory__legend" aria-hidden="true">
+                    <x-lencana-status label="Aman" status="aman" />
+                    <x-lencana-status label="Rendah" status="rendah" />
+                    <x-lencana-status label="Habis" status="habis" />
+                </div>
             </div>
         </header>
 
         <div class="inventory__slot-grid" data-slot-grid-wrapper>
             @forelse ($inventory['slots'] as $slot)
-                <article class="slot-card" data-slot-card aria-label="Slot {{ $slot['slot'] }}: {{ $slot['product'] }}">
+                <article class="slot-card" data-slot-card data-slot-status="{{ $slot['status']->value }}" data-slot-stock-quantity="{{ $slot['stock'] }}" aria-label="Slot {{ $slot['slot'] }}: {{ $slot['product'] }}">
                     <div class="slot-card__top">
                         <span class="slot-card__slot">
                             {{ $slot['slot'] }}
@@ -127,6 +179,9 @@
                     Tidak ada slot terdaftar.
                 </p>
             @endforelse
+            <p class="inventory__filter-empty" data-slot-filter-empty role="status" hidden>
+                Tidak ada slot yang sesuai dengan filter.
+            </p>
         </div>
 
         <footer class="inventory__slots-footer" data-slot-controls hidden>
