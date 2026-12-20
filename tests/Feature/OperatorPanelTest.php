@@ -154,7 +154,32 @@ class OperatorPanelTest extends TestCase
             ->assertSee('Online')
             ->assertSee('pageMotion-', false);
         Cache::forget('vending.sales.token');
-        $this->get('/alerts')->assertOk()->assertSee('History Alert')->assertSee('Online')->assertSee('pageMotion-', false);
+        $this->get('/alerts')
+            ->assertOk()
+            ->assertSee('History Alert')
+            ->assertSee('Online')
+            ->assertSee('pageMotion-', false)
+            ->assertSee('data-alert-date-picker', false)
+            ->assertSee('data-alert-calendar-next', false)
+            ->assertSee('data-filter="Resolved"', false)
+            ->assertDontSee('data-alert-view-all', false);
+    }
+
+    public function test_alert_page_uses_current_date_calendar_and_resolved_filter(): void
+    {
+        $this->post('/login', [
+            'username' => 'Budi',
+            'password' => 'budi123',
+        ]);
+
+        $this->get('/alerts')
+            ->assertOk()
+            ->assertSee('data-alert-date-picker', false)
+            ->assertSee('data-today="'.now()->toDateString().'"', false)
+            ->assertSee('data-alert-filter-group="priority"', false)
+            ->assertSee('data-alert-filter-group="status"', false)
+            ->assertSee('data-filter="Resolved"', false)
+            ->assertDontSee('data-alert-view-all', false);
     }
 
     public function test_dashboard_displays_latest_sensor_reading_and_hourly_temperature_averages(): void

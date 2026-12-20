@@ -1,5 +1,3 @@
-@import './period-picker.css';
-
 /* Bagian judul halaman dan alat buat pilih periode atau filter alert. */
 .history-alert__heading {
     display: flex;
@@ -17,15 +15,140 @@
 }
 
 .history-alert__period-button {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-sm);
     min-height: 38px;
     border: var(--border-width) solid var(--border);
     border-radius: var(--radius-sm);
     padding: var(--space-sm) var(--space-md);
     background: var(--card);
     font-size: var(--font-size-xs);
+    white-space: nowrap;
+}
+
+.history-alert__period-button svg {
+    width: 17px;
+    height: 17px;
+    flex: 0 0 17px;
+    fill: none;
+    stroke: currentColor;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-width: 1.4;
+}
+
+.history-alert__date-picker {
+    position: relative;
+    display: inline-flex;
+}
+
+.history-alert__calendar {
+    position: absolute;
+    z-index: 25;
+    top: calc(100% + 6px);
+    left: 0;
+    width: 292px;
+    border: var(--border-width) solid var(--border);
+    border-radius: var(--radius-card);
+    padding: var(--space-md);
+    background: var(--card);
+    box-shadow: var(--surface-shadow);
+}
+
+.history-alert__calendar[hidden] {
+    display: none;
+}
+
+.history-alert__calendar-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-sm);
+    margin-bottom: var(--space-sm);
+}
+
+.history-alert__calendar-heading h2 {
+    margin: 0;
+    font-size: var(--font-size-xs);
+    font-weight: 600;
+    text-transform: capitalize;
+}
+
+.history-alert__calendar-heading button,
+.history-alert__calendar-grid button {
+    min-width: 34px;
+    min-height: 34px;
+    border: var(--border-width) solid var(--border-light);
+    border-radius: var(--radius-sm);
+    background: var(--card);
+    color: var(--text-primary);
+}
+
+.history-alert__calendar-heading button {
+    font-size: 19px;
+    line-height: 1;
+}
+
+.history-alert__calendar-heading button:disabled,
+.history-alert__calendar-grid button:disabled {
+    cursor: not-allowed;
+    opacity: .4;
+}
+
+.history-alert__calendar-grid {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 4px;
+    text-align: center;
+}
+
+.history-alert__calendar-weekdays {
+    margin-bottom: 4px;
+    color: var(--text-secondary);
+    font-size: 10px;
+    font-weight: 600;
+}
+
+.history-alert__calendar-weekdays span {
+    padding-block: 5px;
+}
+
+.history-alert__calendar-grid button {
+    min-width: 0;
+    padding: 0;
+    font-size: var(--type-label);
+}
+
+.history-alert__calendar-grid button:hover:not(:disabled),
+.history-alert__calendar-grid button[aria-current="date"] {
+    border-color: var(--brand-primary);
+}
+
+.history-alert__calendar-grid button.is-selected {
+    border-color: var(--brand-primary);
+    background: var(--brand-primary);
+    color: var(--white);
+}
+
+.history-alert__calendar-clear {
+    display: block;
+    margin: var(--space-sm) 0 0 auto;
+    border: 0;
+    padding: var(--space-xs);
+    background: transparent;
+    color: var(--brand-primary);
+    font-size: var(--font-size-xs);
+    text-decoration: underline;
 }
 
 .history-alert__filters {
+    display: flex;
+    align-items: stretch;
+    gap: var(--space-sm);
+}
+
+.history-alert__filter-group {
     display: flex;
     align-items: stretch;
 }
@@ -180,12 +303,6 @@
     font-size: var(--font-size-xs);
 }
 
-.history-alert__actions {
-    display: flex;
-    align-items: center;
-    gap: var(--space-sm);
-}
-
 .history-alert__pagination {
     display: flex;
     justify-content: flex-end;
@@ -239,8 +356,7 @@
         min-width: 620px;
     }
 
-    .history-alert__footer,
-    .history-alert__actions {
+    .history-alert__footer {
         align-items: stretch;
         flex-direction: column;
     }
@@ -248,6 +364,7 @@
     .history-alert__pagination {
         justify-content: flex-start;
         flex-wrap: wrap;
+        flex-direction: row;
     }
 }
 
@@ -259,6 +376,11 @@
 
     .history-alert__filters {
         max-width: 100%;
+    }
+
+    .history-alert__calendar {
+        left: 0;
+        width: min(292px, calc(100vw - 36px));
     }
 
     .history-alert__filter {
