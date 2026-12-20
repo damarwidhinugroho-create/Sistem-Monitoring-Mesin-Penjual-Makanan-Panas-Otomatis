@@ -366,7 +366,7 @@ class SaleApiTest extends TestCase
         Carbon::setTestNow();
     }
 
-    public function test_dashboard_uses_current_hour_sales_data(): void
+    public function test_dashboard_uses_today_revenue_and_workweek_chart(): void
     {
         Carbon::setTestNow(Carbon::parse('2025-03-15 09:00:00Z'));
 
@@ -392,6 +392,20 @@ class SaleApiTest extends TestCase
                         'total_amount' => '19000',
                         'created_at' => '2025-03-15T09:00:00Z',
                     ],
+                    [
+                        'id' => 57,
+                        'machine_id' => 3,
+                        'status' => 'completed',
+                        'total_amount' => '12000',
+                        'created_at' => '2025-03-15T07:00:00Z',
+                    ],
+                    [
+                        'id' => 58,
+                        'machine_id' => 3,
+                        'status' => 'completed',
+                        'total_amount' => '7000',
+                        'created_at' => '2025-03-14T12:30:00Z',
+                    ],
                 ],
             ], 200),
         ]);
@@ -403,8 +417,14 @@ class SaleApiTest extends TestCase
 
         $this->get('/dashboard')
             ->assertOk()
-            ->assertSee('Penjualan per jam')
-            ->assertSee('Rp19.000')
+            ->assertSee('Pendapatan hari ini')
+            ->assertSeeInOrder(['Pendapatan hari ini', 'Rp31.000'])
+            ->assertSee('Grafik pendapatan')
+            ->assertSee('Per Jam')
+            ->assertSee('Per Hari')
+            ->assertSee('data-chart-alt-labels=\'["Senin","Selasa","Rabu","Kamis","Jumat"]\'', false)
+            ->assertSee('data-chart-alt-values=\'[0,0,0,0,7000]\'', false)
+            ->assertDontSee('Perubahan vs periode sebelumnya')
             ->assertSee('Pesanan hari ini')
             ->assertSee('>1<', false)
             ->assertSee('data-chart-type="bar"', false)

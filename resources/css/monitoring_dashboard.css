@@ -239,6 +239,18 @@
     color: var(--critical);
 }
 
+.alert-banner.dashboard__temperature-alert {
+    border: 0;
+    background: #E32636;
+    background-image: none;
+    box-shadow: none;
+    color: #FFFFFF;
+}
+
+.dashboard__temperature-alert .alert-banner__icon {
+    color: currentColor;
+}
+
 /* Atur ulang ringkasan dan grafik di layar kecil. */
 @media (max-width: 640px) {
     .dashboard__heading {

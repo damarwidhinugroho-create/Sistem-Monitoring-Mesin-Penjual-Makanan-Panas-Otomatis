@@ -67,11 +67,20 @@ class DashboardController extends Controller
             'labels' => [],
             'values' => [],
         ]);
+        $workweekChart = data_get($hourlySales, 'workweek_chart', [
+            'labels' => [],
+            'values' => [],
+        ]);
         $hourlyValues = array_values(array_map(
             fn (mixed $value): float => is_numeric($value) ? (float) $value : 0.0,
             data_get($hourlyChart, 'values', [])
         ));
+        $workweekValues = array_values(array_map(
+            fn (mixed $value): float => is_numeric($value) ? (float) $value : 0.0,
+            data_get($workweekChart, 'values', [])
+        ));
         $hourlyRevenue = data_get($hourlySales, 'hour.revenue', 0.0);
+        $todayRevenue = data_get($hourlySales, 'today.revenue', 0.0);
         $hourlyOrderCount = (int) data_get($hourlySales, 'metrics.transaction_count', 0);
 
         return view('pages.monitoring_dashboard', [
@@ -80,8 +89,7 @@ class DashboardController extends Controller
                 'rendered_at' => now('Asia/Jakarta'),
                 'sales' => [
                     'today' => [
-                        'revenue' => $hourlyRevenue,
-                        'change_label' => null,
+                        'revenue' => $todayRevenue,
                         'orders' => $hourlyOrderCount,
                         'average_order' => null,
                     ],
@@ -92,8 +100,8 @@ class DashboardController extends Controller
                             'values' => $hourlyValues,
                         ],
                         'day' => [
-                            'labels' => [],
-                            'values' => [],
+                            'labels' => data_get($workweekChart, 'labels', []),
+                            'values' => $workweekValues,
                         ],
                         'week' => [
                             'labels' => [],

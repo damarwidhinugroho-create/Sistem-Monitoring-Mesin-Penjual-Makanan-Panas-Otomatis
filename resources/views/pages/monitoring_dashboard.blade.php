@@ -43,13 +43,10 @@
         >
             <div class="stat-grid dashboard__summary" aria-label="Statistik ringkasan">
                 <x-kartu-ringkasan
-                    label="Penjualan per jam"
+                    label="Pendapatan hari ini"
                     :value="$dashboard['sales']['today']['revenue'] !== null
                         ? 'Rp'.number_format($dashboard['sales']['today']['revenue'], 0, ',', '.')
                         : 'Rp0'"
-                    :detail="$dashboard['sales']['today']['change_label'] !== null
-                        ? $dashboard['sales']['today']['change_label'].' dibanding kemarin'
-                        : 'Data tidak ada/belum tersedia.'"
                     icon-name="money"
                     class="dashboard__summary-card"
                 />
@@ -95,20 +92,37 @@
             </div>
         </section>
 
-        <section class="dashboard__split-grid dashboard__split-grid--charts" aria-label="Penjualan per jam dan riwayat suhu mesin">
+        <section class="dashboard__split-grid dashboard__split-grid--charts" aria-label="Grafik pendapatan dan riwayat suhu mesin">
             <x-panel
-                title="Penjualan per jam"
-                description="Omzet lima jam terakhir sampai jam saat ini."
+                title="Grafik pendapatan"
+                description="Pendapatan transaksi selesai per jam atau per hari kerja."
                 class="dashboard__panel dashboard__panel--sales"
             >
-                <div class="dashboard__sales-summary" aria-label="Ringkasan periode penjualan">
+                <x-slot:actions>
+                    <label class="dashboard__filter">
+                        <span class="visually-hidden">Periode grafik pendapatan</span>
+                        <select
+                            aria-label="Periode grafik pendapatan"
+                            data-dashboard-chart-period
+                            data-chart-target="dashboard-sales-hour-chart"
+                        >
+                            <option
+                                value="hour"
+                                data-total="Rp{{ number_format($dashboard['sales']['hour']['total_revenue'], 0, ',', '.') }}"
+                                data-summary-label="Total 5 jam terakhir"
+                            >Per Jam</option>
+                            <option
+                                value="day"
+                                data-total="Rp{{ number_format(array_sum($dashboard['sales']['chart']['day']['values']), 0, ',', '.') }}"
+                                data-summary-label="Total Senin sampai Jumat"
+                            >Per Hari</option>
+                        </select>
+                    </label>
+                </x-slot:actions>
+                <div class="dashboard__sales-summary" aria-label="Ringkasan pendapatan grafik">
                     <div>
-                        <span>Total 5 jam</span>
-                        <strong>Rp{{ number_format($dashboard['sales']['hour']['total_revenue'], 0, ',', '.') }}</strong>
-                    </div>
-                    <div>
-                        <span>Perubahan vs periode sebelumnya</span>
-                        <strong>—</strong>
+                        <span data-dashboard-sales-label>Total 5 jam terakhir</span>
+                        <strong data-dashboard-sales-total>Rp{{ number_format($dashboard['sales']['hour']['total_revenue'], 0, ',', '.') }}</strong>
                     </div>
                 </div>
                 <div class="chart-card__plot dashboard__sales-chart">
@@ -118,8 +132,10 @@
                         data-chart-type="bar"
                         data-chart-labels='@json($dashboard['sales']['chart']['hour']['labels'])'
                         data-chart-values='@json($dashboard['sales']['chart']['hour']['values'])'
+                        data-chart-alt-labels='@json($dashboard['sales']['chart']['day']['labels'])'
+                        data-chart-alt-values='@json($dashboard['sales']['chart']['day']['values'])'
                         data-chart-value-format="currency"
-                        aria-label="Grafik omzet penjualan lima jam terakhir"
+                        aria-label="Grafik pendapatan lima jam terakhir"
                         role="img"
                     ></canvas>
                 </div>
