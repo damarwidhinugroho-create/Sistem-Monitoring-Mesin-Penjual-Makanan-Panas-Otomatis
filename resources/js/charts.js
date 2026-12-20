@@ -341,17 +341,19 @@ document.querySelectorAll('[data-dashboard-chart-period]').forEach((select) => {
         const chart = charts.get(select.dataset.chartTarget);
         const selectedOption = select.selectedOptions[0];
         const panel = select.closest('.dashboard__panel');
+        const summaryLabel = panel?.querySelector('[data-dashboard-sales-label]');
+        const summaryTotal = panel?.querySelector('[data-dashboard-sales-total]');
 
-        if (!chart || !selectedOption || !panel) {
+        if (!chart || !selectedOption || !summaryLabel || !summaryTotal) {
             return;
         }
 
         const canvas = chart.canvas;
-        const useWeeklyData = select.value === 'week';
-        const labels = JSON.parse(useWeeklyData
+        const useDailyData = select.value === 'day';
+        const labels = JSON.parse(useDailyData
             ? canvas.dataset.chartAltLabels ?? '[]'
             : canvas.dataset.chartLabels ?? '[]');
-        const values = JSON.parse(useWeeklyData
+        const values = JSON.parse(useDailyData
             ? canvas.dataset.chartAltValues ?? '[]'
             : canvas.dataset.chartValues ?? '[]');
 
@@ -363,12 +365,13 @@ document.querySelectorAll('[data-dashboard-chart-period]').forEach((select) => {
         );
         chart.update(reduceMotion ? 'none' : undefined);
 
-        panel.querySelector('[data-dashboard-sales-total]').textContent = selectedOption.dataset.total;
-        panel.querySelector('[data-dashboard-sales-change]').textContent = selectedOption.dataset.change;
-        panel.querySelector('[data-dashboard-sales-comparison]').textContent = selectedOption.dataset.comparison;
+        summaryLabel.textContent = selectedOption.dataset.summaryLabel;
+        summaryTotal.textContent = selectedOption.dataset.total;
         canvas.setAttribute(
             'aria-label',
-            useWeeklyData ? 'Grafik penjualan simulasi 7 hari terakhir' : 'Grafik penjualan simulasi per jam',
+            useDailyData
+                ? 'Grafik pendapatan per hari, Senin sampai Jumat'
+                : 'Grafik pendapatan lima jam terakhir',
         );
     });
 });

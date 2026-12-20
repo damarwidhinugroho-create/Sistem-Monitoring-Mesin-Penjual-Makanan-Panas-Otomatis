@@ -1,11 +1,26 @@
 const button = document.querySelector('[data-alert-notification-enable]');
 
 if (button) {
+    const label = button.querySelector('[data-alert-notification-label]');
     const cursorKey = 'operator.alert-notifications.temperature-cursor.v1';
     const seenKey = (source, id) => `operator.alert-notifications.seen.${encodeURIComponent(source)}.${encodeURIComponent(id)}`;
     const audio = window.AudioContext ? new AudioContext() : null;
     const endpoint = button.dataset.feedUrl;
     const alertsUrl = button.dataset.alertsUrl;
+
+    const updateButtonLabel = () => {
+        if (!('Notification' in window)) {
+            label.textContent = 'Notifikasi tidak tersedia';
+        } else if (Notification.permission === 'granted') {
+            label.textContent = 'Notifikasi aktif';
+        } else if (Notification.permission === 'denied') {
+            label.textContent = 'Izin diblokir di browser';
+        } else {
+            label.textContent = 'Izinkan notifikasi';
+        }
+    };
+
+    updateButtonLabel();
 
     const playAlertSound = () => {
         if (!audio || audio.state !== 'running') {
@@ -61,7 +76,7 @@ if (button) {
 
     button.addEventListener('click', async () => {
         if (!('Notification' in window)) {
-            button.textContent = 'Browser tidak mendukung notifikasi';
+            label.textContent = 'Notifikasi tidak tersedia';
             return;
         }
 
@@ -72,12 +87,13 @@ if (button) {
             const permission = Notification.permission === 'default'
                 ? await Notification.requestPermission()
                 : Notification.permission;
-            button.textContent = permission === 'granted'
-                ? (audio ? 'Notifikasi & suara aktif' : 'Notifikasi aktif; audio tidak tersedia')
-                : 'Izinkan notifikasi di pengaturan browser';
+            updateButtonLabel();
+            if (permission === 'denied') {
+                button.title = 'Izinkan notifikasi melalui pengaturan browser untuk situs ini.';
+            }
         } catch (error) {
             console.error('Gagal mengaktifkan notifikasi alert.', error);
-            button.textContent = 'Aktivasi notifikasi gagal';
+            label.textContent = 'Aktivasi notifikasi gagal';
         }
     });
 

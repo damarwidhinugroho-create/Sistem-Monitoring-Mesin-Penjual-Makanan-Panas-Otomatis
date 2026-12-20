@@ -38,5 +38,12 @@
                 <x-ikon name="report" :size="20" /><span>Laporan</span>
             </a>
         </nav>
+        <button class="sidebar__item sidebar__notification-toggle" type="button" data-alert-notification-enable
+            data-feed-url="{{ route('alerts.notifications') }}"
+            data-alerts-url="{{ route('alerts') }}"
+            title="Aktifkan notifikasi alert untuk semua halaman"
+            aria-live="polite">
+            <x-ikon name="bell" :size="20" /><span data-alert-notification-label>Izinkan notifikasi</span>
+        </button>
     </div>
 </aside>

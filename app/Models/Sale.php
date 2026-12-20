@@ -37,8 +37,10 @@ class Sale extends Model
             $orders = self::filterByMachine($orders);
             $orders = self::filterByCompletedStatus($orders);
             $now = Carbon::now()->timezone('Asia/Jakarta');
-            $from = $now->copy()->subHours(24);
-            $orders24Hours = array_values(array_filter(
+            $weekStart = $now->copy()->startOfWeek(Carbon::MONDAY);
+            $last24HoursStart = $now->copy()->subHours(24);
+            $from = $weekStart->lessThan($last24HoursStart) ? $weekStart : $last24HoursStart;
+            $ordersInWindow = array_values(array_filter(
                 $orders,
                 function (array $order) use ($from, $now): bool {
                     $createdAt = self::orderChartDate($order);
@@ -50,17 +52,33 @@ class Sale extends Model
             ));
             $normalizedOrders = array_values(array_map(
                 fn (array $order): array => self::normalizeOrder($order),
-                $orders24Hours
+                $ordersInWindow
+            ));
+            $ordersLast24Hours = array_values(array_filter(
+                $normalizedOrders,
+                fn (array $order): bool => $order['created_at_carbon']?->greaterThanOrEqualTo($last24HoursStart) ?? false
+            ));
+            $todayOrders = array_values(array_filter(
+                $normalizedOrders,
+                fn (array $order): bool => $order['created_at_carbon']?->isSameDay($now) ?? false
             ));
             $chart = self::buildChart($normalizedOrders, SalesPeriod::Jam);
             $chartValues = data_get($chart, 'values', []);
+            $workweekChart = self::buildWorkweekChart($normalizedOrders, $now);
             $currentHourRevenue = $chartValues === [] ? null : $chartValues[array_key_last($chartValues)];
 
             return [
                 'metrics' => [
-                    'transaction_count' => count($normalizedOrders),
+                    'transaction_count' => count($ordersLast24Hours),
                 ],
                 'chart' => $chart,
+                'workweek_chart' => $workweekChart,
+                'today' => [
+                    'revenue' => array_sum(array_map(
+                        fn (array $order): float => $order['total_amount'] ?? 0.0,
+                        $todayOrders
+                    )),
+                ],
                 'hour' => [
                     'revenue' => $currentHourRevenue,
                     'total_revenue' => array_sum($chartValues),
@@ -636,6 +654,34 @@ class Sale extends Model
         ];
     }
 
+    private static function buildWorkweekChart(array $orders, Carbon $now): array
+    {
+        $weekStart = $now->copy()->startOfWeek(Carbon::MONDAY);
+        $bucketValues = [];
+        $labels = [];
+
+        for ($offset = 0; $offset < 5; $offset++) {
+            $day = $weekStart->copy()->addDays($offset);
+            $key = $day->toDateString();
+            $labels[] = $day->locale('id')->translatedFormat('l');
+            $bucketValues[$key] = 0.0;
+        }
+
+        foreach ($orders as $order) {
+            $createdAt = $order['created_at_carbon'];
+            $key = $createdAt?->toDateString();
+
+            if ($key !== null && array_key_exists($key, $bucketValues) && $order['total_amount'] !== null) {
+                $bucketValues[$key] += $order['total_amount'];
+            }
+        }
+
+        return [
+            'labels' => $labels,
+            'values' => array_values($bucketValues),
+        ];
+    }
+
     private static function chartWindow(SalesPeriod $period): array
     {
         $now = Carbon::now()->timezone('Asia/Jakarta');
@@ -774,6 +820,7 @@ class Sale extends Model
 
     private static function emptyDashboardHourlySales(): array
     {
+        $now = Carbon::now()->timezone('Asia/Jakarta');
         $chart = self::buildChart([], SalesPeriod::Jam);
 
         return [
@@ -781,6 +828,10 @@ class Sale extends Model
                 'transaction_count' => 0,
             ],
             'chart' => $chart,
+            'workweek_chart' => self::buildWorkweekChart([], $now),
+            'today' => [
+                'revenue' => 0.0,
+            ],
             'hour' => [
                 'revenue' => 0.0,
                 'total_revenue' => 0.0,
