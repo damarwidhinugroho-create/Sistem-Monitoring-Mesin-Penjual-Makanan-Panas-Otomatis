@@ -192,7 +192,9 @@
                         $payment = $order->payments->first();
                         $rawCreatedAt = $order->getRawOriginal('created_at');
                         $createdLabel = $rawCreatedAt
-                            ? \Carbon\Carbon::parse($rawCreatedAt, 'Asia/Jakarta')->format('d M Y, H:i')
+                            ? \Carbon\Carbon::parse($rawCreatedAt, (string) config('app.timezone', 'UTC'))
+                                ->timezone('Asia/Jakarta')
+                                ->format('d M Y, H:i')
                             : '—';
                         $methodLabel = strtoupper((string) ($payment?->payment_method ?? 'qris'));
                         $isCompleted = $order->status === 'completed';

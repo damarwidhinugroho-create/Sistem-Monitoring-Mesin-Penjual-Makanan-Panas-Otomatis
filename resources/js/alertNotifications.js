@@ -97,6 +97,134 @@ if (button) {
         }
     });
 
+    const bannerStack = document.querySelector('[data-critical-alert-stack]');
+    const dismissedKey = 'operator.critical-banner.dismissed.v1';
+    const readDismissed = () => {
+        try {
+            const parsed = JSON.parse(sessionStorage.getItem(dismissedKey) ?? '[]');
+            return new Set(Array.isArray(parsed) ? parsed.map(String) : []);
+        } catch {
+            return new Set();
+        }
+    };
+    const writeDismissed = (set) => {
+        try {
+            sessionStorage.setItem(dismissedKey, JSON.stringify([...set]));
+        } catch {
+            // Abaikan error storage.
+        }
+    };
+
+    const renderCriticalBanners = (items) => {
+        if (!bannerStack) {
+            return;
+        }
+        const dismissed = readDismissed();
+        const visibleItems = (Array.isArray(items) ? items : [])
+            .filter((item) => item && item.id !== undefined && !dismissed.has(String(item.id)));
+
+        bannerStack.replaceChildren();
+        bannerStack.hidden = visibleItems.length === 0;
+
+        visibleItems.forEach((item) => {
+            const banner = document.createElement('div');
+            banner.className = 'critical-alert-banner';
+            banner.dataset.criticalAlertId = String(item.id);
+            banner.setAttribute('role', 'alert');
+
+            const link = document.createElement('a');
+            link.className = 'critical-alert-banner__link';
+            link.href = item.url || alertsUrl;
+
+            const dot = document.createElement('span');
+            dot.className = 'critical-alert-banner__dot';
+            dot.setAttribute('aria-hidden', 'true');
+
+            const message = document.createElement('span');
+            message.className = 'critical-alert-banner__message';
+            message.textContent = String(item.message ?? '');
+            link.append(dot, message);
+
+            const dismissBtn = document.createElement('button');
+            dismissBtn.type = 'button';
+            dismissBtn.className = 'critical-alert-banner__dismiss';
+            dismissBtn.dataset.criticalAlertDismiss = String(item.id);
+            dismissBtn.setAttribute('aria-label', 'Tutup peringatan');
+            dismissBtn.textContent = '×';
+
+            banner.append(link, dismissBtn);
+            bannerStack.append(banner);
+        });
+    };
+
+    const updateSidebarBadges = (counts) => {
+        if (!counts || typeof counts !== 'object') {
+            return;
+        }
+        const alertsLink = document.querySelector(`.sidebar__navigation a[href="${alertsUrl}"]`)
+            ?? document.querySelector('.sidebar__navigation a[href$="/alerts"]');
+        if (!alertsLink) {
+            return;
+        }
+
+        const critical = Math.max(0, Number(counts.critical) || 0);
+        const warning = Math.max(0, Number(counts.warning) || 0);
+        let badgesWrapper = alertsLink.querySelector('.sidebar__badges');
+
+        if (critical === 0 && warning === 0) {
+            badgesWrapper?.remove();
+            return;
+        }
+
+        if (!badgesWrapper) {
+            badgesWrapper = document.createElement('span');
+            badgesWrapper.className = 'sidebar__badges';
+            alertsLink.append(badgesWrapper);
+        }
+
+        badgesWrapper.replaceChildren();
+        if (critical > 0) {
+            const badge = document.createElement('span');
+            badge.className = 'sidebar__badge sidebar__badge--critical';
+            badge.setAttribute('aria-label', `${critical} alert critical belum diselesaikan`);
+            badge.textContent = String(critical);
+            badgesWrapper.append(badge);
+        }
+        if (warning > 0) {
+            const badge = document.createElement('span');
+            badge.className = 'sidebar__badge sidebar__badge--warning';
+            badge.setAttribute('aria-label', `${warning} alert warning belum diselesaikan`);
+            badge.textContent = String(warning);
+            badgesWrapper.append(badge);
+        }
+    };
+
+    if (bannerStack) {
+        try {
+            const initialItems = JSON.parse(bannerStack.dataset.initialCriticalAlerts ?? '[]');
+            renderCriticalBanners(initialItems);
+        } catch {
+            // Biarkan render server.
+        }
+
+        bannerStack.addEventListener('click', (event) => {
+            const dismissBtn = event.target instanceof Element
+                ? event.target.closest('[data-critical-alert-dismiss]')
+                : null;
+            if (!dismissBtn) {
+                return;
+            }
+            const id = String(dismissBtn.dataset.criticalAlertDismiss);
+            const dismissed = readDismissed();
+            dismissed.add(id);
+            writeDismissed(dismissed);
+            dismissBtn.closest('.critical-alert-banner')?.remove();
+            if (bannerStack.children.length === 0) {
+                bannerStack.hidden = true;
+            }
+        });
+    }
+
     let polling = false;
     let currentAbortController = null;
     const pollTemperatureAlerts = async () => {
@@ -130,6 +258,12 @@ if (button) {
             }
 
             const result = await response.json();
+            if (Array.isArray(result.critical_alerts)) {
+                renderCriticalBanners(result.critical_alerts);
+            }
+            if (result.sidebar_counts) {
+                updateSidebarBadges(result.sidebar_counts);
+            }
             if (cursor === null) {
                 const current = Number(localStorage.getItem(cursorKey) ?? 0);
                 localStorage.setItem(cursorKey, String(Math.max(current, result.latest_id)));

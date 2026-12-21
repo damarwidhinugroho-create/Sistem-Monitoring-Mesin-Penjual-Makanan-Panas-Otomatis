@@ -116,6 +116,41 @@ const findBestSeller = (sales) => {
         [0]?.[0] ?? '—';
 };
 
+const addSideSummaryTable = (worksheet, startCol, title, rows, currencyRowIndexes = []) => {
+    const labelCol = startCol;
+    const valueCol = startCol + 1;
+    const firstLetter = worksheet.getColumn(labelCol).letter;
+    const secondLetter = worksheet.getColumn(valueCol).letter;
+
+    worksheet.getColumn(labelCol).width = Math.max(worksheet.getColumn(labelCol).width || 0, 24);
+    worksheet.getColumn(valueCol).width = Math.max(worksheet.getColumn(valueCol).width || 0, 20);
+
+    worksheet.mergeCells(`${firstLetter}1:${secondLetter}1`);
+    const titleCell = worksheet.getCell(1, labelCol);
+    titleCell.value = title;
+    titleCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: headerFill } };
+    titleCell.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+    titleCell.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
+
+    rows.forEach(([label, value], index) => {
+        const rowNumber = index + 2;
+        const labelCell = worksheet.getCell(rowNumber, labelCol);
+        const valueCell = worksheet.getCell(rowNumber, valueCol);
+        labelCell.value = label;
+        valueCell.value = value;
+        labelCell.font = { bold: true };
+        valueCell.alignment = { horizontal: 'right', vertical: 'middle' };
+
+        if (index % 2 === 0) {
+            labelCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: zebraFill } };
+            valueCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: zebraFill } };
+        }
+        if (currencyRowIndexes.includes(index)) {
+            valueCell.numFmt = currencyFormat;
+        }
+    });
+};
+
 const prepareSalesSheet = (workbook, sales) => {
     const sheet = workbook.addWorksheet('Data Penjualan');
     sheet.columns = [
@@ -136,7 +171,25 @@ const prepareSalesSheet = (workbook, sales) => {
         unitPrice: sale.unitPrice === null || sale.unitPrice === undefined ? '' : Number(sale.unitPrice),
         total: sale.total === null || sale.total === undefined ? '' : Number(sale.total),
     })));
-    return { sheet, rows: sales.length, dateColumns: [2], currencyColumns: [6, 7] };
+    const totalQuantity = sales.reduce((sum, sale) => sum + (Number(sale.quantity) || 0), 0);
+    const totalRevenue = sales.reduce((sum, sale) => sum + (Number(sale.total) || 0), 0);
+    return {
+        sheet,
+        rows: sales.length,
+        filterCols: 7,
+        dateColumns: [2],
+        currencyColumns: [6, 7],
+        sideSummary: {
+            startCol: 9,
+            title: 'RINGKASAN PENJUALAN',
+            rows: [
+                ['Jumlah Transaksi', sales.length],
+                ['Total Item Terjual', totalQuantity],
+                ['Total Pendapatan', totalRevenue],
+            ],
+            currencyRowIndexes: [2],
+        },
+    };
 };
 
 const prepareRestockSheet = (workbook, restocks) => {
@@ -147,6 +200,7 @@ const prepareRestockSheet = (workbook, restocks) => {
         { header: 'Slot', key: 'slot', width: 12 },
         { header: 'Produk', key: 'product', width: 24 },
         { header: 'Jumlah Ditambahkan', key: 'quantity', width: 22 },
+        { header: 'Jumlah Terbuang', key: 'discardedQuantity', width: 20 },
     ];
     sheet.addRows(restocks.map((record) => ({
         id: safeValue(record.id),
@@ -154,8 +208,26 @@ const prepareRestockSheet = (workbook, restocks) => {
         slot: safeValue(record.slot),
         product: safeValue(record.product),
         quantity: record.quantity === null || record.quantity === undefined ? '' : Number(record.quantity),
+        discardedQuantity: record.discardedQuantity === null || record.discardedQuantity === undefined ? 0 : Number(record.discardedQuantity),
     })));
-    return { sheet, rows: restocks.length, dateColumns: [2], currencyColumns: [] };
+    const totalAdded = restocks.reduce((sum, record) => sum + (Number(record.quantity) || 0), 0);
+    const totalDiscarded = restocks.reduce((sum, record) => sum + (Number(record.discardedQuantity) || 0), 0);
+    return {
+        sheet,
+        rows: restocks.length,
+        filterCols: 6,
+        dateColumns: [2],
+        currencyColumns: [],
+        sideSummary: {
+            startCol: 8,
+            title: 'RINGKASAN RESTOCK',
+            rows: [
+                ['Total Produk Restok', totalAdded],
+                ['Total Produk Terbuang', totalDiscarded],
+            ],
+            currencyRowIndexes: [],
+        },
+    };
 };
 
 const prepareAlertSheet = (workbook, alerts) => {
@@ -180,7 +252,29 @@ const prepareAlertSheet = (workbook, alerts) => {
         status: safeValue(alert.status),
         resolvedAt: asWibExcelDate(alert.resolvedAt),
     })));
-    return { sheet, rows: alerts.length, dateColumns: [2, 8], currencyColumns: [] };
+    const criticalCount = alerts.filter((a) => String(a.priority).toLowerCase() === 'critical').length;
+    const warningCount = alerts.filter((a) => String(a.priority).toLowerCase() === 'warning').length;
+    const unresolvedCount = alerts.filter((a) => String(a.status).toLowerCase() === 'unresolved').length;
+    const resolvedCount = alerts.filter((a) => String(a.status).toLowerCase() === 'resolved').length;
+    return {
+        sheet,
+        rows: alerts.length,
+        filterCols: 8,
+        dateColumns: [2, 8],
+        currencyColumns: [],
+        sideSummary: {
+            startCol: 10,
+            title: 'RINGKASAN ALERT',
+            rows: [
+                ['Total Alert', alerts.length],
+                ['Critical', criticalCount],
+                ['Warning', warningCount],
+                ['Unresolved', unresolvedCount],
+                ['Resolved', resolvedCount],
+            ],
+            currencyRowIndexes: [],
+        },
+    };
 };
 
 export const buildSalesReportWorkbook = ({
@@ -196,6 +290,11 @@ export const buildSalesReportWorkbook = ({
     const sortedAlerts = [...alerts].sort((left, right) => new Date(left.occurredAt) - new Date(right.occurredAt));
     const totalRevenue = sortedSales.reduce((sum, sale) => sum + (Number(sale.total) || 0), 0);
     const soldQuantity = sortedSales.reduce((sum, sale) => sum + (Number(sale.quantity) || 0), 0);
+    const totalRestockQuantity = sortedRestocks.reduce((sum, record) => sum + (Number(record.quantity) || 0), 0);
+    const totalDiscardedQuantity = sortedRestocks.reduce((sum, record) => sum + (Number(record.discardedQuantity) || 0), 0);
+    const wastePercent = totalRestockQuantity > 0
+        ? ((totalDiscardedQuantity / totalRestockQuantity) * 100).toFixed(1).replace('.', ',')
+        : '0,0';
     const bestSeller = findBestSeller(sortedSales);
     const workbook = new ExcelJS.Workbook();
     workbook.creator = 'Dashboard Operator';
@@ -248,11 +347,12 @@ export const buildSalesReportWorkbook = ({
         ['Jumlah Transaksi', sortedSales.length],
         ['Produk Terjual', soldQuantity],
         ['Total Pendapatan', totalRevenue],
+        ['Total Produk Terbuang', `${totalDiscardedQuantity} porsi (${wastePercent}%)`],
         ['Produk Terlaris', bestSeller],
     ]);
     summary.getCell('B11').numFmt = currencyFormat;
 
-    const restockTitleRow = 15;
+    const restockTitleRow = 16;
     summary.mergeCells(`A${restockTitleRow}:E${restockTitleRow}`);
     summary.getCell(`A${restockTitleRow}`).value = 'RINGKASAN RESTOCK';
     applyHeaderStyle(summary.getRow(restockTitleRow));
@@ -288,13 +388,29 @@ export const buildSalesReportWorkbook = ({
         prepareRestockSheet(workbook, sortedRestocks),
         prepareAlertSheet(workbook, sortedAlerts),
     ];
-    dataSheets.forEach(({ sheet, rows, dateColumns, currencyColumns }) => {
-        applyHeaderStyle(sheet.getRow(1));
-        applyZebraRows(sheet, 2, rows + 1, sheet.columnCount);
+    dataSheets.forEach(({ sheet, rows, filterCols, dateColumns, currencyColumns, sideSummary }) => {
+        const headerRow = sheet.getRow(1);
+        for (let col = 1; col <= filterCols; col += 1) {
+            const cell = headerRow.getCell(col);
+            cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: headerFill } };
+            cell.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+            cell.alignment = { vertical: 'middle', horizontal: 'left', wrapText: true };
+        }
+        headerRow.height = 30;
+        applyZebraRows(sheet, 2, rows + 1, filterCols);
         dateColumns.forEach((column) => setDateFormat(sheet, column, 2, rows + 1));
         setCurrencyFormat(sheet, currencyColumns, 2, rows + 1);
         sheet.views = [{ state: 'frozen', ySplit: 1 }];
-        sheet.autoFilter = { from: 'A1', to: `${sheet.getColumn(sheet.columnCount).letter}1` };
+        sheet.autoFilter = { from: 'A1', to: `${sheet.getColumn(filterCols).letter}1` };
+        if (sideSummary) {
+            addSideSummaryTable(
+                sheet,
+                sideSummary.startCol,
+                sideSummary.title,
+                sideSummary.rows,
+                sideSummary.currencyRowIndexes,
+            );
+        }
     });
 
     return workbook;

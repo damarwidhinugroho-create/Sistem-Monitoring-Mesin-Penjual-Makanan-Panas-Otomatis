@@ -1,10 +1,59 @@
 import Chart from 'chart.js/auto';
+import { paginateList } from './utils/paginateList';
 
 const root = document.querySelector('[data-sales-period-filter]');
 
 if (root) {
     const periodData = window.operatorSalesPeriods ?? {};
+    const productSection = document.querySelector('.sales__products');
     const productTableBody = document.querySelector('.sales__product-table tbody');
+    const wasteSortSelect = productSection?.querySelector('[data-sales-waste-sort]');
+    const productPageSize = Math.max(1, Number(productSection?.dataset.pageSize) || 5);
+    const productPagination = productSection
+        ? paginateList({
+            items: Array.from(productSection.querySelectorAll('[data-pagination-row]')),
+            controls: productSection.querySelector('[data-pagination-controls]'),
+            count: productSection.querySelector('[data-pagination-count]'),
+            pagination: productSection.querySelector('[data-pagination-nav]'),
+            itemLabel: productSection.dataset.itemLabel ?? 'produk',
+            pageSize: productPageSize,
+        })
+        : null;
+
+    const sortProductRows = (rows) => {
+        const mode = wasteSortSelect?.value ?? 'newest';
+        const sorted = [...rows];
+
+        sorted.sort((left, right) => {
+            const leftWaste = Number(left.dataset.wasteRate) || 0;
+            const rightWaste = Number(right.dataset.wasteRate) || 0;
+            const leftTime = Number(left.dataset.latestTimestamp) || 0;
+            const rightTime = Number(right.dataset.latestTimestamp) || 0;
+
+            if (mode === 'waste_desc') {
+                return (rightWaste - leftWaste) || (rightTime - leftTime);
+            }
+            if (mode === 'waste_asc') {
+                return (leftWaste - rightWaste) || (rightTime - leftTime);
+            }
+            return rightTime - leftTime;
+        });
+
+        return sorted;
+    };
+
+    if (wasteSortSelect && productTableBody && productPagination) {
+        wasteSortSelect.addEventListener('change', () => {
+            const rows = Array.from(productTableBody.querySelectorAll('[data-pagination-row]'));
+            if (rows.length === 0) {
+                return;
+            }
+            const sortedRows = sortProductRows(rows);
+            productTableBody.append(...sortedRows);
+            productPagination.setItems(sortedRows);
+        });
+    }
+
     const transactionTableBody = document.querySelector('.sales__transaction-table tbody');
     const chartCanvas = document.querySelector('[data-sales-chart]');
     const chartEmpty = document.querySelector('[data-sales-chart-empty]');
@@ -163,16 +212,25 @@ if (root) {
             productTableBody.replaceChildren();
 
             if (products.length === 0) {
-                renderEmpty(productTableBody, 4, 'Data tidak ada/belum tersedia.');
+                renderEmpty(productTableBody, 5, 'Data tidak ada/belum tersedia.');
+                productPagination?.setItems([]);
             } else {
-                products.forEach((product) => {
-                    productTableBody.append(makeRow([
+                const productRows = products.map((product) => {
+                    const row = makeRow([
                         product.product ?? '-',
                         product.sold ?? '-',
+                        product.total_products ?? '-',
                         product.wasted ?? '-',
                         product.waste_rate ?? '-',
-                    ]));
+                    ]);
+                    row.dataset.paginationRow = '';
+                    row.dataset.wasteRate = String(product.waste_rate_value ?? 0);
+                    row.dataset.latestTimestamp = String(product.latest_timestamp ?? 0);
+                    return row;
                 });
+                const sortedRows = sortProductRows(productRows);
+                productTableBody.append(...sortedRows);
+                productPagination?.setItems(sortedRows);
             }
         }
 
@@ -182,12 +240,14 @@ if (root) {
             transactionTableBody.replaceChildren();
 
             if (transactions.length === 0) {
-                renderEmpty(transactionTableBody, 3, 'Data tidak ada/belum tersedia.');
+                renderEmpty(transactionTableBody, 5, 'Data tidak ada/belum tersedia.');
             } else {
                 transactions.forEach((transaction) => {
                     transactionTableBody.append(makeRow([
                         transaction.time ?? '-',
                         transaction.product ?? '-',
+                        transaction.unit_price ?? '-',
+                        transaction.qty ?? '-',
                         transaction.amount ?? '-',
                     ], true, transaction.is_simulated === true));
                 });

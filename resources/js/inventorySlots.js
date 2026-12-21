@@ -48,7 +48,31 @@ if (slotDialog) {
     const restockButton = slotDialog.querySelector('[data-open-restock-confirm]');
     const restockConfirmDialog = document.querySelector('[data-restock-confirm-dialog]');
     const restockConfirmForm = restockConfirmDialog?.querySelector('[data-restock-confirm-form]');
+    const restockSubmitButton = restockConfirmDialog?.querySelector('[data-restock-submit]');
+    const restockCancelButtons = restockConfirmDialog
+        ? Array.from(restockConfirmDialog.querySelectorAll('[data-close-restock-confirm]'))
+        : [];
+    const defaultSubmitLabel = restockSubmitButton?.textContent.trim() || 'Restok';
     let restockUrl = '';
+    let restockSubmitting = false;
+
+    const setRestockBusy = (busy) => {
+        restockSubmitting = busy;
+        if (restockSubmitButton) {
+            restockSubmitButton.disabled = busy;
+            restockSubmitButton.setAttribute('aria-busy', String(busy));
+            restockSubmitButton.textContent = busy ? 'Memproses...' : defaultSubmitLabel;
+        }
+        restockCancelButtons.forEach((button) => {
+            button.disabled = busy;
+        });
+        if (restockButton) {
+            restockButton.disabled = busy;
+        }
+        if (restockConfirmForm) {
+            restockConfirmForm.setAttribute('aria-busy', String(busy));
+        }
+    };
 
     document.querySelectorAll('[data-open-slot]').forEach((button) => {
         button.addEventListener('click', () => {
@@ -76,21 +100,51 @@ if (slotDialog) {
     });
 
     restockButton?.addEventListener('click', () => {
-        if (!restockConfirmDialog || !restockConfirmForm || !restockUrl) {
+        if (restockSubmitting || !restockConfirmDialog || !restockConfirmForm || !restockUrl) {
             return;
         }
 
+        setRestockBusy(false);
         restockConfirmForm.action = restockUrl;
         restockConfirmDialog.showModal();
     });
 
-    restockConfirmDialog?.querySelectorAll('[data-close-restock-confirm]').forEach((button) => {
-        button.addEventListener('click', () => restockConfirmDialog.close());
+    restockConfirmForm?.addEventListener('submit', (event) => {
+        if (restockSubmitting) {
+            event.preventDefault();
+            return;
+        }
+
+        if (!restockUrl || restockConfirmForm.action === '#' || !restockConfirmForm.getAttribute('action')) {
+            event.preventDefault();
+            setRestockBusy(false);
+            return;
+        }
+
+        setRestockBusy(true);
+    });
+
+    restockCancelButtons.forEach((button) => {
+        button.addEventListener('click', () => {
+            if (!restockSubmitting) {
+                restockConfirmDialog?.close();
+            }
+        });
+    });
+
+    restockConfirmDialog?.addEventListener('cancel', (event) => {
+        if (restockSubmitting) {
+            event.preventDefault();
+        }
     });
 
     restockConfirmDialog?.addEventListener('click', (event) => {
-        if (event.target === restockConfirmDialog) {
+        if (event.target === restockConfirmDialog && !restockSubmitting) {
             restockConfirmDialog.close();
         }
+    });
+
+    window.addEventListener('pageshow', () => {
+        setRestockBusy(false);
     });
 }

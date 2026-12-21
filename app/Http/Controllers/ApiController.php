@@ -204,6 +204,9 @@ class ApiController extends Controller
 
             return [
                 'id' => self::MACHINE_ID,
+                'machine_code' => is_string($row['machine_code'] ?? null) && trim($row['machine_code']) !== ''
+                    ? trim($row['machine_code'])
+                    : null,
                 'name' => $name,
                 'location' => $location,
                 'status' => MachineStatus::fromApiStatus($status),

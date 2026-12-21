@@ -10,7 +10,11 @@
         <x-ikon name="machine" :size="24" />
         <div>
             <x-lencana-status :label="$machine['status']->label()" :status="$machine['status']->value" />
-            <div class="machine__hero-title">{{ $machine['details']['name'] }}</div>
+            <div class="machine__hero-title">
+                {{ ($machine['details']['machine_code'] ?? '—') !== '—'
+                    ? $machine['details']['machine_code'].' - '.$machine['details']['name']
+                    : $machine['details']['name'] }}
+            </div>
         </div>
         <div class="machine__updated">Terakhir diperbarui<br>{{ $machine['details']['updated_at'] }}</div>
     </section>

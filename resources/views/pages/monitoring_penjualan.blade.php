@@ -71,24 +71,50 @@
         @endif
     </section>
 
-    <section class="surface sales__products" data-paginated-list data-item-label="produk">
+    <section class="surface sales__products" data-paginated-list data-item-label="produk" data-page-size="5">
         <h2 class="section-heading sales__table-heading">Performa Produk</h2>
-        <x-tabel-data class="sales__product-table" :headers="['PRODUK', 'TERJUAL', 'TERBUANG', 'TERBUANG(%)']">
-            @forelse ($sales['product_performance'] as $product)
-                <tr data-pagination-row>
-                    <td>{{ data_get($product, 'product', '-') }}</td>
-                    <td>{{ data_get($product, 'sold', '-') }}</td>
-                    <td>{{ data_get($product, 'wasted', '-') }}</td>
-                    <td>{{ data_get($product, 'waste_rate', '-') }}</td>
-                </tr>
-            @empty
-                <tr><td class="sales__table-empty" colspan="4">Data tidak ada/belum tersedia.</td></tr>
-            @endforelse
-        </x-tabel-data>
+        <div class="data-table-wrap">
+            <table class="data-table sales__product-table">
+                <thead>
+                    <tr>
+                        <th scope="col">PRODUK</th>
+                        <th scope="col">TERJUAL</th>
+                        <th scope="col">TOTAL PRODUK</th>
+                        <th scope="col">TERBUANG</th>
+                        <th scope="col">
+                            <div class="sales__column-filter">
+                                <span>TERBUANG(%)</span>
+                                <select aria-label="Urutkan persentase terbuang" data-sales-waste-sort>
+                                    <option value="newest">Semua</option>
+                                    <option value="waste_desc">Tertinggi</option>
+                                    <option value="waste_asc">Terendah</option>
+                                </select>
+                            </div>
+                        </th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @forelse ($sales['product_performance'] as $product)
+                        <tr
+                            data-pagination-row
+                            data-waste-rate="{{ data_get($product, 'waste_rate_value', 0) }}"
+                            data-latest-timestamp="{{ data_get($product, 'latest_timestamp', 0) }}"
+                        >
+                            <td>{{ data_get($product, 'product', '-') }}</td>
+                            <td>{{ data_get($product, 'sold', '-') }}</td>
+                            <td>{{ data_get($product, 'total_products', '-') }}</td>
+                            <td>{{ data_get($product, 'wasted', '-') }}</td>
+                            <td>{{ data_get($product, 'waste_rate', '-') }}</td>
+                        </tr>
+                    @empty
+                        <tr><td class="sales__table-empty" colspan="5">Data tidak ada/belum tersedia.</td></tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
         <div class="sales__list-footer" data-pagination-controls hidden>
             <p class="sales__list-count" data-pagination-count aria-live="polite"></p>
             <div class="sales__list-actions">
-                <x-tombol variant="ghost" data-pagination-view-all>Lihat semua</x-tombol>
                 <nav class="pagination sales__list-pagination" aria-label="Halaman performa produk" data-pagination-nav></nav>
             </div>
         </div>
@@ -96,7 +122,7 @@
 
     <section class="surface sales__transactions" data-paginated-list data-item-label="transaksi">
         <h2 class="section-heading sales__table-heading">Riwayat Transaksi</h2>
-        <x-tabel-data class="sales__transaction-table" :headers="[]">
+        <x-tabel-data class="sales__transaction-table" :headers="['TANGGAL', 'NAMA PRODUK', 'HARGA SATUAN', 'JUMLAH', 'TOTAL']">
             @forelse ($sales['transactions'] as $transaction)
                 <tr data-pagination-row>
                     <td>{{ data_get($transaction, 'time', '-') }}</td>
@@ -106,10 +132,12 @@
                             <span class="badge badge--warning sales__simulation-badge">Simulasi</span>
                         @endif
                     </td>
+                    <td>{{ data_get($transaction, 'unit_price', '-') }}</td>
+                    <td>{{ data_get($transaction, 'qty', '-') }}</td>
                     <td class="data-table__right">{{ data_get($transaction, 'amount', '-') }}</td>
                 </tr>
             @empty
-                <tr><td class="sales__table-empty" colspan="3">Data tidak ada/belum tersedia.</td></tr>
+                <tr><td class="sales__table-empty" colspan="5">Data tidak ada/belum tersedia.</td></tr>
             @endforelse
         </x-tabel-data>
         <div class="sales__list-footer" data-pagination-controls hidden>

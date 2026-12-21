@@ -230,7 +230,6 @@
             <footer class="inventory__list-footer" data-pagination-controls hidden>
                 <p class="inventory__list-count" data-pagination-count aria-live="polite"></p>
                 <div class="inventory__list-actions">
-                    <button class="button" type="button" data-pagination-view-all>Lihat semua</button>
                     <nav class="pagination inventory__list-pagination" aria-label="Halaman riwayat restok"
                         data-pagination-nav>
                     </nav>
@@ -288,7 +287,8 @@
                 <div class="dialog__row dialog__actions">
                     <button class="button dialog__cancel" type="button"
                         data-close-restock-confirm>Batal</button>
-                    <button class="dialog__edit button button--primary" type="submit">Restok</button>
+                    <button class="dialog__edit button button--primary" type="submit"
+                        data-restock-submit>Restok</button>
                 </div>
             </form>
         </div>

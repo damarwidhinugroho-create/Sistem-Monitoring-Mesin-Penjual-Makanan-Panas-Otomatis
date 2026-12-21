@@ -20,10 +20,12 @@ const historyPagination = reportPage?.querySelector('[data-report-history-pagina
 if (reportPage && periodNav && dateRangePicker && exportButton && dialog && confirmButton && cancelButton && errorMessage && periodLabel && historyError && historyTableBody && historyFooter && historyCount && historyPagination) {
     const maxCustomRangeDays = 31;
     const wibOffsetMilliseconds = 7 * 60 * 60 * 1000;
-    const pageSize = 10;
+    const pageSize = 6;
+    const reportDataUrl = reportPage.dataset.reportDataUrl ?? '';
     const exportHistoryStorageKey = 'operator-sales-report:history:v1';
     const lastExportStorageKey = 'operator-sales-report:last-export:v1';
     const rangeTrigger = dateRangePicker.querySelector('[data-date-range-trigger]');
+    const rangeTriggerLabel = dateRangePicker.querySelector('[data-date-range-label]');
     const rangePanel = dateRangePicker.querySelector('.date-range-picker__panel');
     const startDay = dateRangePicker.querySelector('[data-range-start-day]');
     const startMonth = dateRangePicker.querySelector('[data-range-start-month]');
@@ -39,8 +41,9 @@ if (reportPage && periodNav && dateRangePicker && exportButton && dialog && conf
     const calendarMonths = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
     let calendarCursor = new Date(Date.UTC(Number(startYear.value), Number(startMonth.value) - 1, 1));
     let selectingEnd = false;
-    let activePreset = 'custom';
-    let activePeriod = 'day';
+    let activePreset = 'today';
+    let activePeriod = 'custom';
+    let hasSelectedRange = false;
     const motionStyles = getComputedStyle(document.documentElement);
     const motionSeconds = (token, fallback) => (Number.parseFloat(motionStyles.getPropertyValue(token)) || fallback) / 1000;
     const dropdownDuration = motionSeconds('--motion-dropdown-duration', 200);
@@ -123,6 +126,15 @@ if (reportPage && periodNav && dateRangePicker && exportButton && dialog && conf
         return [migratedExport];
     };
 
+    const maxHistoryItems = 7;
+
+    const getPeriodLabel = () => {
+        if (activePreset === 'today') return 'Hari ini';
+        if (activePreset === '7') return '7 hari';
+        if (activePreset === '30') return '30 hari';
+        return 'Rentang khusus';
+    };
+
     const persistExport = (report) => {
         const entry = {
             version: 1,
@@ -135,7 +147,7 @@ if (reportPage && periodNav && dateRangePicker && exportButton && dialog && conf
             restocks: report.restocks,
             alerts: report.alerts,
         };
-        const updatedHistory = [entry, ...exportHistory];
+        const updatedHistory = [entry, ...exportHistory].slice(0, maxHistoryItems);
         window.localStorage.setItem(exportHistoryStorageKey, JSON.stringify(updatedHistory));
         return updatedHistory;
     };
@@ -169,15 +181,18 @@ if (reportPage && periodNav && dateRangePicker && exportButton && dialog && conf
         normalizeDayOptions(startDay, startYear, startMonth);
         normalizeDayOptions(endDay, endYear, endMonth);
 
-        const startKey = getDateKey(startDay, startMonth, startYear);
-        const endKey = getDateKey(endDay, endMonth, endYear);
+        let startKey = getDateKey(startDay, startMonth, startYear);
+        let endKey = getDateKey(endDay, endMonth, endYear);
         const todayKey = getTodayKey();
         let error = '';
 
+        // Normalisasi agar start <= end
         if (endKey < startKey) {
-            error = 'Tanggal akhir tidak boleh sebelum tanggal mulai.';
-        } else if (startKey > todayKey || endKey > todayKey) {
-            error = 'Rentang tanggal tidak boleh berada di masa depan.';
+            [startKey, endKey] = [endKey, startKey];
+        }
+
+        if (startKey > todayKey || endKey > todayKey) {
+            error = `Rentang tanggal tidak boleh melewati hari ini (${formatDateKey(todayKey)}).`;
         } else {
             const rangeDays = (dateKeyToUtcDay(endKey) - dateKeyToUtcDay(startKey)) / 86400000 + 1;
             if (rangeDays > maxCustomRangeDays) {
@@ -192,8 +207,9 @@ if (reportPage && periodNav && dateRangePicker && exportButton && dialog && conf
         rangeError.textContent = error;
         rangeError.hidden = valid;
         dateControls.forEach((control) => control.setAttribute('aria-invalid', String(!valid)));
-        if (activePeriod === 'custom') exportButton.disabled = !valid;
-        if (activePeriod === 'custom') confirmButton.disabled = !valid;
+        const canExport = hasSelectedRange && valid;
+        exportButton.disabled = !canExport;
+        confirmButton.disabled = !canExport;
     };
 
     const getPeriodRange = () => {
@@ -263,8 +279,37 @@ if (reportPage && periodNav && dateRangePicker && exportButton && dialog && conf
 
     const setMetric = (name, value, detail) => {
         const metric = reportPage.querySelector(`[data-report-metric="${name}"]`);
-        metric.querySelector('.stat-card__value').textContent = value;
-        metric.querySelector('.stat-card__detail').textContent = detail;
+        if (!metric) return;
+        const valueEl = metric.querySelector('.stat-card__value');
+        const detailEl = metric.querySelector('.stat-card__detail');
+        if (valueEl) valueEl.textContent = value;
+        if (detailEl) detailEl.textContent = detail;
+    };
+
+    const fetchReportData = async (startKey, endKey) => {
+        if (!reportDataUrl) {
+            return { sales: [], restocks: [], alerts: [], startKey, endKey };
+        }
+        const url = new URL(reportDataUrl, window.location.href);
+        url.searchParams.set('start_date', startKey);
+        url.searchParams.set('end_date', endKey);
+
+        const response = await fetch(url.toString(), {
+            cache: 'no-store',
+            headers: { Accept: 'application/json' },
+        });
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok) {
+            throw new Error(payload?.message || 'Gagal mengambil data laporan.');
+        }
+
+        return {
+            startKey: payload.start_date ?? startKey,
+            endKey: payload.end_date ?? endKey,
+            sales: Array.isArray(payload.sales) ? payload.sales : [],
+            restocks: Array.isArray(payload.restocks) ? payload.restocks : [],
+            alerts: Array.isArray(payload.alerts) ? payload.alerts : [],
+        };
     };
 
     const updatePreview = () => {
@@ -276,7 +321,7 @@ if (reportPage && periodNav && dateRangePicker && exportButton && dialog && conf
         if (visibleEntries.length === 0) {
             const row = document.createElement('tr');
             const cell = document.createElement('td');
-            cell.colSpan = 6;
+            cell.colSpan = 5;
             cell.className = 'report__empty';
             cell.textContent = 'Belum ada riwayat ekspor laporan.';
             row.append(cell);
@@ -289,7 +334,6 @@ if (reportPage && periodNav && dateRangePicker && exportButton && dialog && conf
                     formatWibDateTime(entry.exportedAt),
                     entry.period,
                     `${formatDateKey(entry.startDateKey)} – ${formatDateKey(entry.endDateKey)}`,
-                    new Intl.NumberFormat('id-ID').format(entry.sales.length),
                     formatRupiah(totalRevenue),
                 ];
 
@@ -355,6 +399,11 @@ if (reportPage && periodNav && dateRangePicker && exportButton && dialog && conf
         const range = validateCustomRange();
         dateRangePicker.dataset.startDate = range.startKey;
         dateRangePicker.dataset.endDate = range.endKey;
+        if (rangeTriggerLabel) {
+            rangeTriggerLabel.textContent = hasSelectedRange
+                ? `${formatDateKey(range.startKey)} – ${formatDateKey(range.endKey)}`
+                : 'Pilih Tanggal Ekspor';
+        }
         setRangeError(range);
         renderCalendar();
         if (range.valid && activePeriod === 'custom') updateReport();
@@ -447,6 +496,7 @@ if (reportPage && periodNav && dateRangePicker && exportButton && dialog && conf
             renderCalendar();
             return;
         }
+        hasSelectedRange = true;
         const todayKey = getTodayKey();
         const todayUtc = dateKeyToUtcDay(todayKey);
         const days = Number(preset);
@@ -543,19 +593,19 @@ if (reportPage && periodNav && dateRangePicker && exportButton && dialog && conf
         activePreset = 'custom';
         calendarCursor = new Date(Date.UTC(Number(selectedKey.slice(0, 4)), Number(selectedKey.slice(5, 7)) - 1, 1));
         if (!selectingEnd) {
+            hasSelectedRange = true;
             selectingEnd = true;
             setCustomRange(selectedKey, selectedKey);
             calendarDays.querySelector(`[data-calendar-date="${selectedKey}"]`)?.focus();
         } else {
+            hasSelectedRange = true;
             const startKey = getDateKey(startDay, startMonth, startYear);
             if (selectedKey < startKey) {
-                selectingEnd = true;
-                setCustomRange(selectedKey, selectedKey);
-                calendarDays.querySelector(`[data-calendar-date="${selectedKey}"]`)?.focus();
+                setCustomRange(selectedKey, startKey);
             } else {
                 setCustomRange(startKey, selectedKey);
-                selectingEnd = false;
             }
+            selectingEnd = false;
         }
         if (!selectingEnd) {
             closeRangePanel(true);
@@ -585,11 +635,11 @@ if (reportPage && periodNav && dateRangePicker && exportButton && dialog && conf
         [startMonth, endMonth].forEach((control) => { control.value = String(month); });
         [startYear, endYear].forEach((control) => { control.value = String(year); });
         activePreset = 'today';
+        hasSelectedRange = false;
         selectingEnd = false;
         calendarCursor = new Date(Date.UTC(year, month - 1, 1));
         updateCustomRange();
         closeRangePanel(true);
-        setActivePeriod('day');
     });
 
     document.addEventListener('click', (event) => {
@@ -623,11 +673,25 @@ if (reportPage && periodNav && dateRangePicker && exportButton && dialog && conf
         if (!setButtonLoading(button, 'Menyiapkan...')) return;
 
         try {
+            let entryToExport = entry;
+            if ((entry.sales.length + entry.restocks.length + entry.alerts.length) === 0 && reportDataUrl) {
+                try {
+                    const fresh = await fetchReportData(entry.startDateKey, entry.endDateKey);
+                    entryToExport = {
+                        ...entry,
+                        sales: fresh.sales,
+                        restocks: fresh.restocks,
+                        alerts: fresh.alerts,
+                    };
+                } catch {
+                    // Fallback ke snapshot tersimpan.
+                }
+            }
             const { exportLaporanPenjualan } = await import('./utils/exportLaporanPenjualan');
             await exportLaporanPenjualan({
-                ...entry,
-                startDate: dateKeyToWibInstant(entry.startDateKey),
-                endDate: dateKeyToWibInstant(entry.endDateKey, true),
+                ...entryToExport,
+                startDate: dateKeyToWibInstant(entryToExport.startDateKey),
+                endDate: dateKeyToWibInstant(entryToExport.endDateKey, true),
             });
             showToast('Laporan berhasil diunduh ulang.', 'success');
         } catch (error) {
@@ -653,7 +717,12 @@ if (reportPage && periodNav && dateRangePicker && exportButton && dialog && conf
     });
 
     confirmButton.addEventListener('click', async () => {
-        if (activePeriod === 'custom' && !validateCustomRange().valid) return;
+        const range = validateCustomRange();
+        if (!range.valid) {
+            errorMessage.textContent = range.error;
+            errorMessage.hidden = false;
+            return;
+        }
         if (!setButtonLoading(confirmButton, 'Mengekspor...')) return;
         errorMessage.hidden = true;
         errorMessage.textContent = '';
@@ -661,14 +730,24 @@ if (reportPage && periodNav && dateRangePicker && exportButton && dialog && conf
         try {
             let report;
             try {
-                report = getFilteredReport();
+                const fetched = await fetchReportData(range.startKey, range.endKey);
+                report = {
+                    period: getPeriodLabel(),
+                    startDateKey: fetched.startKey,
+                    endDateKey: fetched.endKey,
+                    startDate: dateKeyToWibInstant(fetched.startKey),
+                    endDate: dateKeyToWibInstant(fetched.endKey, true),
+                    sales: fetched.sales,
+                    restocks: fetched.restocks,
+                    alerts: fetched.alerts,
+                };
                 const { exportLaporanPenjualan } = await import('./utils/exportLaporanPenjualan');
                 await exportLaporanPenjualan(report);
             } catch (error) {
                 console.error('Gagal mengekspor laporan penjualan.', error);
-                errorMessage.textContent = 'Ekspor gagal. Silakan coba lagi.';
+                errorMessage.textContent = error?.message || 'Ekspor gagal. Silakan coba lagi.';
                 errorMessage.hidden = false;
-                showToast('Ekspor laporan gagal.', 'error');
+                showToast(error?.message || 'Ekspor laporan gagal.', 'error');
                 return;
             }
 
@@ -693,7 +772,7 @@ if (reportPage && periodNav && dateRangePicker && exportButton && dialog && conf
     });
 
     try {
-        exportHistory = readExportHistory();
+        exportHistory = readExportHistory().slice(0, maxHistoryItems);
     } catch (error) {
         console.error('Riwayat ekspor sebelumnya tidak dapat dibaca.', error);
         historyError.textContent = 'Riwayat ekspor sebelumnya tidak dapat dibaca dari browser ini.';

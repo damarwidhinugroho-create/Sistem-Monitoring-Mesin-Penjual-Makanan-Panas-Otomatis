@@ -44,6 +44,30 @@
                 </div>
             </header>
             <section class="operator-content">
+                @php
+                    $initialCriticalAlerts = \App\Models\Alert::criticalBannerAlerts();
+                @endphp
+                <div
+                    class="critical-alert-banner-stack"
+                    data-critical-alert-stack
+                    data-initial-critical-alerts='@json($initialCriticalAlerts)'
+                    @if ($initialCriticalAlerts === []) hidden @endif
+                >
+                    @foreach ($initialCriticalAlerts as $criticalAlert)
+                        <div class="critical-alert-banner" data-critical-alert-id="{{ $criticalAlert['id'] }}" role="alert">
+                            <a class="critical-alert-banner__link" href="{{ $criticalAlert['url'] }}">
+                                <span class="critical-alert-banner__dot" aria-hidden="true"></span>
+                                <span class="critical-alert-banner__message">{{ $criticalAlert['message'] }}</span>
+                            </a>
+                            <button
+                                type="button"
+                                class="critical-alert-banner__dismiss"
+                                data-critical-alert-dismiss="{{ $criticalAlert['id'] }}"
+                                aria-label="Tutup peringatan"
+                            >&times;</button>
+                        </div>
+                    @endforeach
+                </div>
                 <div class="page-loading" data-page-loading hidden aria-hidden="true">
                     <div class="page-loading__main" aria-hidden="true">
                         <header class="page-loading__heading">

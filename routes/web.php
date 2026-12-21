@@ -36,6 +36,7 @@ Route::middleware(['auth:operator', 'can:admin'])->group(function (): void {
     Route::get('/alerts', AlertController::class)->name('alerts');
     Route::get('/alerts/notifications', AlertNotificationController::class)->name('alerts.notifications');
     Route::get('/reports', ReportController::class)->name('reports');
+    Route::get('/reports/data', [ReportController::class, 'data'])->name('reports.data');
 });
 
 Route::middleware(['auth:operator', 'can:simulation'])->group(function (): void {

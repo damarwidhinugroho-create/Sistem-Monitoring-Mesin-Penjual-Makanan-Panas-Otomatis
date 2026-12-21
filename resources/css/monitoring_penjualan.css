@@ -309,7 +309,7 @@
     max-height: 280px;
     border: var(--border-width) solid var(--brand-primary);
     border-radius: var(--radius-sm);
-    box-shadow: 4px 4px 0 var(--brand-primary);
+    box-shadow: none;
     transform-origin: top left;
 }
 
@@ -596,10 +596,18 @@
     overflow: hidden;
 }
 
+.sales__transaction-table th:last-child,
+.sales__transaction-table td:last-child {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
 .sales__list-footer {
     display: flex;
     align-items: center;
     justify-content: space-between;
+    flex-wrap: wrap;
     gap: var(--space-md);
     border-top: var(--border-width) solid var(--border-light);
     padding: var(--space-sm) var(--space-md);
@@ -614,7 +622,10 @@
 .sales__list-actions {
     display: flex;
     align-items: center;
+    justify-content: flex-end;
+    flex-shrink: 0;
     gap: var(--space-sm);
+    margin-left: auto;
 }
 
 .sales__list-pagination {
@@ -642,6 +653,48 @@
 
 .sales__table-heading {
     padding: var(--space-md) var(--space-lg);
+}
+
+.sales__column-filter {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+}
+
+.sales__column-filter .custom-select {
+    position: relative;
+    flex: 0 0 24px;
+    width: 24px;
+    min-width: 24px;
+}
+
+.sales__column-filter .custom-select__value {
+    display: none;
+}
+
+.sales__column-filter .custom-select__trigger {
+    width: 24px;
+    min-width: 24px;
+    min-height: 24px;
+    justify-content: center;
+    border: 0;
+    border-radius: 0;
+    padding: 2px;
+    background: transparent;
+    box-shadow: none;
+    color: var(--text-secondary);
+}
+
+.sales__column-filter .custom-select__trigger svg {
+    stroke: currentColor;
+}
+
+.sales__column-filter .custom-select__options {
+    min-width: max-content;
+    left: auto;
+    right: 0;
+    box-shadow: none;
 }
 
 .sales__date {

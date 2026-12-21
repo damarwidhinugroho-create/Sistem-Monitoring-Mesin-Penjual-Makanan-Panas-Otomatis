@@ -51,8 +51,8 @@ class Order extends Model
             'total_amount' => $this->total_amount,
             'created_at' => Carbon::parse(
                 $this->getRawOriginal('created_at'),
-                'Asia/Jakarta',
-            )->toIso8601String(),
+                (string) config('app.timezone', 'UTC'),
+            )->timezone('Asia/Jakarta')->toIso8601String(),
             'is_simulated' => $this->is_simulated,
             'source' => $this->source,
             'order_items' => $this->items->map(fn (OrderItem $item): array => [
@@ -69,8 +69,8 @@ class Order extends Model
                 'status' => $payment->status,
                 'created_at' => Carbon::parse(
                     $payment->getRawOriginal('created_at'),
-                    'Asia/Jakarta',
-                )->toIso8601String(),
+                    (string) config('app.timezone', 'UTC'),
+                )->timezone('Asia/Jakarta')->toIso8601String(),
             ])->all(),
         ];
     }

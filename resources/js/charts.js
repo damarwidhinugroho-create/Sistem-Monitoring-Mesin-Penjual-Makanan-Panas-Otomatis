@@ -109,13 +109,18 @@ document.querySelectorAll('canvas[data-chart-type]').forEach((canvas) => {
             animation: reduceMotion
                 ? false
                 : {
-                    duration: 650,
+                    duration: 450,
                     easing: 'easeOutQuart',
                 },
+            hover: {
+                animationDuration: 0,
+            },
             plugins: {
                 legend: { display: false },
                 tooltip: {
                     enabled: true,
+                    mode: isLine ? 'index' : 'nearest',
+                    intersect: true,
                     backgroundColor: 'rgba(28, 41, 33, 0.92)',
                     titleColor: '#FFFFFF',
                     bodyColor: '#FFFFFF',
@@ -126,7 +131,7 @@ document.querySelectorAll('canvas[data-chart-type]').forEach((canvas) => {
                     displayColors: false,
                     callbacks: canvas.dataset.chartValueFormat === 'currency'
                         ? {
-                            label: (context) => formatCurrency(context.parsed.y),
+                            label: (context) => `Total pendapatan: ${formatCurrency(context.parsed.y ?? 0)}`,
                         }
                         : canvas.dataset.chartValueFormat === 'temperature'
                             ? {
@@ -136,7 +141,7 @@ document.querySelectorAll('canvas[data-chart-type]').forEach((canvas) => {
                                 })} °C`,
                             }
                         : undefined,
-                    animation: reduceMotion ? false : { duration: 180 },
+                    animation: false,
                 },
             },
             scales: {
@@ -171,8 +176,22 @@ document.querySelectorAll('canvas[data-chart-type]').forEach((canvas) => {
 
     charts.set(canvas.id, chart);
     if ('ResizeObserver' in window) {
-        const observer = new ResizeObserver(() => chart.resize());
-        observer.observe(canvas.closest('.chart-card__plot') ?? canvas.parentElement);
+        let lastWidth = 0;
+        let lastHeight = 0;
+        const container = canvas.closest('.chart-card__plot') ?? canvas.parentElement;
+        const observer = new ResizeObserver((entries) => {
+            const rect = entries[0]?.contentRect;
+            if (!rect) return;
+            const width = Math.round(rect.width);
+            const height = Math.round(rect.height);
+            if (width === lastWidth && height === lastHeight) return;
+            lastWidth = width;
+            lastHeight = height;
+            chart.resize();
+        });
+        if (container) {
+            observer.observe(container);
+        }
     }
 });
 
@@ -359,19 +378,83 @@ document.querySelectorAll('[data-chart-period]').forEach((button) => {
 });
 
 document.querySelectorAll('[data-dashboard-chart-period]').forEach((select) => {
-    select.addEventListener('change', () => {
-        const chart = charts.get(select.dataset.chartTarget);
-        const selectedOption = select.selectedOptions[0];
+    let salesAbortController = null;
+
+    const resolveChart = () => {
+        const targetId = select.dataset.chartTarget;
+        const canvas = targetId ? document.getElementById(targetId) : null;
+        if (!canvas) {
+            return null;
+        }
+
+        const existing = charts.get(targetId) ?? Chart.getChart(canvas);
+        if (existing) {
+            charts.set(targetId, existing);
+            return existing;
+        }
+
+        return null;
+    };
+
+    const applySeries = (chart, mode, labels, values, totalText, useImmediate = false) => {
         const panel = select.closest('.dashboard__panel');
         const summaryLabel = panel?.querySelector('[data-dashboard-sales-label]');
         const summaryTotal = panel?.querySelector('[data-dashboard-sales-total]');
-
-        if (!chart || !selectedOption || !summaryLabel || !summaryTotal) {
+        const selectedOption = Array.from(select.options).find((option) => option.value === mode) ?? select.selectedOptions[0];
+        const canvas = chart?.canvas;
+        if (!chart || !canvas || !canvas.isConnected) {
             return;
         }
+        const useDailyData = mode === 'day';
+        const safeLabels = Array.isArray(labels) ? [...labels] : [];
+        const safeValues = Array.isArray(values) ? values.map((value) => Number(value) || 0) : [];
+        const nextMaxValue = safeValues.reduce((maximum, value) => Math.max(maximum, value), 0);
 
+        try {
+            chart.stop();
+            chart.data.labels = safeLabels;
+            chart.data.datasets[0].data = safeValues;
+            chart.data.datasets[0].backgroundColor = getBarBackground(
+                safeValues,
+                canvas.dataset.chartHighlightLatest === 'true',
+            );
+
+            if (chart.options?.scales?.x) {
+                chart.options.scales.x.type = 'category';
+            }
+            if (chart.options?.scales?.y) {
+                chart.options.scales.y.suggestedMax = nextMaxValue > 0 ? undefined : 1;
+                if (chart.options.scales.y.ticks && chart.config.type !== 'line') {
+                    chart.options.scales.y.ticks.stepSize = nextMaxValue <= 1 ? 1 : undefined;
+                }
+            }
+
+            chart.update(reduceMotion || useImmediate ? 'none' : undefined);
+        } catch (error) {
+            console.error('Gagal memperbarui instance grafik pendapatan; mereset chart.', error);
+            chart.destroy();
+            charts.delete(canvas.id);
+        }
+
+        if (summaryLabel && selectedOption?.dataset.summaryLabel) {
+            summaryLabel.textContent = selectedOption.dataset.summaryLabel;
+        }
+        if (summaryTotal && totalText) {
+            summaryTotal.textContent = totalText;
+        }
+
+        canvas.setAttribute(
+            'aria-label',
+            useDailyData
+                ? 'Grafik pendapatan harian, hari ini sampai 5 hari ke belakang'
+                : 'Grafik pendapatan lima jam terakhir',
+        );
+    };
+
+    const applyFromDataset = (chart, mode) => {
         const canvas = chart.canvas;
-        const useDailyData = select.value === 'day';
+        const useDailyData = mode === 'day';
+        const option = Array.from(select.options).find((item) => item.value === mode);
         const labels = JSON.parse(useDailyData
             ? canvas.dataset.chartAltLabels ?? '[]'
             : canvas.dataset.chartLabels ?? '[]');
@@ -379,22 +462,85 @@ document.querySelectorAll('[data-dashboard-chart-period]').forEach((select) => {
             ? canvas.dataset.chartAltValues ?? '[]'
             : canvas.dataset.chartValues ?? '[]');
 
-        chart.data.labels = labels;
-        chart.data.datasets[0].data = values;
-        chart.data.datasets[0].backgroundColor = getBarBackground(
-            values,
-            canvas.dataset.chartHighlightLatest === 'true',
-        );
-        chart.update(reduceMotion ? 'none' : undefined);
+        applySeries(chart, mode, labels, values, option?.dataset.total ?? '');
+    };
 
-        summaryLabel.textContent = selectedOption.dataset.summaryLabel;
-        summaryTotal.textContent = selectedOption.dataset.total;
-        canvas.setAttribute(
-            'aria-label',
-            useDailyData
-                ? 'Grafik pendapatan per hari, Senin sampai Jumat'
-                : 'Grafik pendapatan lima jam terakhir',
-        );
+    const refreshAndApply = async () => {
+        const chart = resolveChart();
+        if (!chart) {
+            return;
+        }
+
+        const mode = select.value === 'day' ? 'day' : 'hour';
+        applyFromDataset(chart, mode);
+
+        const refreshUrl = select.dataset.salesRefreshUrl;
+        if (!refreshUrl) {
+            return;
+        }
+
+        salesAbortController?.abort();
+        const abortController = new AbortController();
+        salesAbortController = abortController;
+
+        try {
+            const response = await fetch(refreshUrl, {
+                cache: 'no-store',
+                headers: { Accept: 'application/json' },
+                signal: abortController.signal,
+            });
+
+            if (!response.ok) {
+                return;
+            }
+
+            const payload = await response.json();
+            const sales = payload?.sales;
+            if (!sales?.hour || !sales?.day) {
+                return;
+            }
+
+            const canvas = chart.canvas;
+            canvas.dataset.chartLabels = JSON.stringify(sales.hour.labels ?? []);
+            canvas.dataset.chartValues = JSON.stringify(sales.hour.values ?? []);
+            canvas.dataset.chartAltLabels = JSON.stringify(sales.day.labels ?? []);
+            canvas.dataset.chartAltValues = JSON.stringify(sales.day.values ?? []);
+
+            const hourTotal = formatCurrency(Number(sales.hour.total) || 0);
+            const dayTotal = formatCurrency(Number(sales.day.total) || 0);
+
+            Array.from(select.options).forEach((option) => {
+                if (option.value === 'hour') {
+                    option.dataset.total = hourTotal;
+                } else if (option.value === 'day') {
+                    option.dataset.total = dayTotal;
+                }
+            });
+
+            if (select.value === mode) {
+                const activeSeries = mode === 'day' ? sales.day : sales.hour;
+                const activeTotal = mode === 'day' ? dayTotal : hourTotal;
+                applySeries(chart, mode, activeSeries.labels, activeSeries.values, activeTotal, true);
+            }
+        } catch (error) {
+            if (!(error instanceof DOMException && error.name === 'AbortError')) {
+                console.error('Gagal memperbarui data grafik pendapatan.', error);
+            }
+        } finally {
+            if (salesAbortController === abortController) {
+                salesAbortController = null;
+            }
+        }
+    };
+
+    select.addEventListener('change', refreshAndApply);
+    document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) {
+            refreshAndApply();
+        }
     });
+    window.addEventListener('pagehide', () => {
+        salesAbortController?.abort();
+    }, { once: true });
 });
 
