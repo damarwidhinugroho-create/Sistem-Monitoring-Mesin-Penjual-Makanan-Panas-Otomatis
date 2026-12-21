@@ -98,12 +98,21 @@ if (button) {
     });
 
     let polling = false;
+    let currentAbortController = null;
     const pollTemperatureAlerts = async () => {
-        if (polling) {
+        if (polling || document.hidden) {
             return;
         }
 
         polling = true;
+        const abortController = new AbortController();
+        currentAbortController = abortController;
+        let timedOut = false;
+        const timeoutId = window.setTimeout(() => {
+            timedOut = true;
+            abortController.abort();
+        }, 3500);
+
         try {
             const cursor = localStorage.getItem(cursorKey);
             const url = new URL(endpoint, window.location.href);
@@ -114,6 +123,7 @@ if (button) {
             const response = await fetch(url, {
                 cache: 'no-store',
                 headers: { Accept: 'application/json' },
+                signal: abortController.signal,
             });
             if (!response.ok) {
                 throw new Error(`Pemeriksaan alert suhu gagal (${response.status}).`);
@@ -130,18 +140,29 @@ if (button) {
             const current = Number(localStorage.getItem(cursorKey) ?? 0);
             localStorage.setItem(cursorKey, String(Math.max(current, result.next_id)));
         } catch (error) {
-            console.error('Gagal memeriksa alert suhu baru.', error);
+            if (!(error instanceof DOMException && error.name === 'AbortError' && !timedOut)) {
+                console.error('Gagal memeriksa alert suhu baru.', error);
+            }
         } finally {
+            window.clearTimeout(timeoutId);
+            currentAbortController = null;
             polling = false;
         }
     };
 
     pollTemperatureAlerts();
-    window.setInterval(pollTemperatureAlerts, 5000);
-    window.addEventListener('focus', pollTemperatureAlerts);
+    window.setInterval(pollTemperatureAlerts, 15000);
+    window.addEventListener('focus', () => {
+        if (!document.hidden) {
+            pollTemperatureAlerts();
+        }
+    });
     document.addEventListener('visibilitychange', () => {
         if (!document.hidden) {
             pollTemperatureAlerts();
         }
     });
+    window.addEventListener('pagehide', () => {
+        currentAbortController?.abort();
+    }, { once: true });
 }

@@ -40,7 +40,7 @@ if (root) {
         }
     };
 
-    const makeRow = (values, rightAligned = false) => {
+    const makeRow = (values, rightAligned = false, isSimulation = false) => {
         const row = document.createElement('tr');
 
         values.forEach((value, index) => {
@@ -49,6 +49,13 @@ if (root) {
 
             if (rightAligned && index === values.length - 1) {
                 cell.classList.add('data-table__right');
+            }
+
+            if (isSimulation && index === 1) {
+                const badge = document.createElement('span');
+                badge.className = 'badge badge--warning sales__simulation-badge';
+                badge.textContent = 'Simulasi';
+                cell.append(badge);
             }
 
             row.append(cell);
@@ -182,7 +189,7 @@ if (root) {
                         transaction.time ?? '-',
                         transaction.product ?? '-',
                         transaction.amount ?? '-',
-                    ], true));
+                    ], true, transaction.is_simulated === true));
                 });
             }
         }

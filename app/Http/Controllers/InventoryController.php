@@ -4,35 +4,34 @@ namespace App\Http\Controllers;
 
 use App\Enums\StockStatus;
 use App\Http\Requests\UpdateSlotRequest;
+use App\Models\DiscardedProduct;
+use App\Models\RestockLog;
+use App\Models\ShelfLife;
 use Carbon\Carbon;
-use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Response;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 
 class InventoryController extends Controller
 {
-    private const INITIAL_RESTOCK_HISTORY = [
-        ['date' => '02/10/2026 09:00', 'slot' => 'A1', 'product' => 'Mie Tarempa', 'quantity' => '+6'],
-        ['date' => '01/10/2026 10:00', 'slot' => 'A1', 'product' => 'Mie Tarempa', 'quantity' => '+4'],
-        ['date' => '01/10/2026 08:00', 'slot' => 'A2', 'product' => 'Luti Gendang', 'quantity' => '+10'],
-        ['date' => '30/10/2026 13:00', 'slot' => 'A3', 'product' => 'Mie Sagu', 'quantity' => '+4'],
-        ['date' => '30/10/2026 14:00', 'slot' => 'A1', 'product' => 'Mie Tarempa', 'quantity' => '+5'],
-    ];
-
     private const MAX_RESTOCK_HISTORY = 25;
 
-    public function index(ApiController $api): View
+    public function index(ApiController $api): Response
     {
         $machineData = $api->getMachineData();
         $apiRows = $machineData['inventory'];
         $updates = session('operator.slot_updates', []);
+        $effectiveStocks = SalesController::effectiveStockMap($apiRows);
 
-        $slots = array_map(function (array $row, int $index) use ($updates): array {
+        $slots = array_map(function (array $row, int $index) use ($updates, $effectiveStocks): array {
             $number = $index + 1;
             $slot = $row['slot_code'] ?? 'A'.$number;
             $price = (int) ($row['product']['price'] ?? 0);
             $restockedAt = $row['last_restocked_at'] ?? null;
             $restockedAtDate = $restockedAt ? Carbon::parse($restockedAt) : null;
-            $stock = (int) ($updates[$slot]['stock'] ?? $row['quantity'] ?? 0);
+            $stock = $effectiveStocks[SalesController::normalizeSlotCode($slot)]
+                ?? max(0, (int) ($updates[$slot]['stock'] ?? $row['quantity'] ?? 0));
             $capacity = (int) ($row['maximum_stock'] ?? 0);
             $minimumStock = (int) ($row['minimum_stock'] ?? 0);
             $status = $this->stockStatus($stock, $minimumStock);
@@ -65,25 +64,83 @@ class InventoryController extends Controller
             $slots,
             fn (array $slot): bool => $slot['stock'] < 3 || $slot['status'] === StockStatus::Rendah,
         ));
-        $shelfLifeRows = array_map(fn (array $slot): array => [
-            'product' => $slot['product'],
-            'temperature' => '61°C',
-            'stock' => $slot['stock'],
-            'capacity' => $slot['capacity'],
-            'minimum_stock' => $slot['minimum_stock'],
-            'duration' => $slot['duration'],
-            'remaining' => '—',
-            'status' => null,
-            'stock_status' => $slot['status'],
-            'stock_percent' => $slot['stock_percent'],
-            'duration_timestamp' => $slot['filled_at_timestamp'],
-        ], $slots);
-        $restockHistory = array_slice(
-            array_values(session('operator.restock_history', self::INITIAL_RESTOCK_HISTORY)),
-            -self::MAX_RESTOCK_HISTORY
-        );
+        $now = now('Asia/Jakarta');
+        $shelfLifeRecords = ShelfLife::query()
+            ->whereIn('slot_code', array_column($slots, 'slot'))
+            ->get()
+            ->keyBy('slot_code');
+        $shelfLifeRows = array_map(function (array $slot) use ($shelfLifeRecords, $now): array {
+            $record = $shelfLifeRecords->get($slot['slot']);
+            $elapsedMinutes = null;
+            $remainingMinutes = null;
+            $shelfStatus = null;
 
-        return view('pages.inventory_stok', [
+            if ($record !== null) {
+                $lastRestockedAt = Carbon::parse(
+                    $record->getRawOriginal('last_restocked_at'),
+                    'Asia/Jakarta',
+                );
+                $elapsedMinutes = max(
+                    0,
+                    intdiv($now->getTimestamp() - $lastRestockedAt->getTimestamp(), 60),
+                );
+                $remainingMinutes = ($record->shelf_life_hours * 60) - $elapsedMinutes;
+                $shelfStatus = $this->shelfStatus($remainingMinutes);
+            }
+
+            return [
+                'product' => $slot['product'],
+                'temperature' => '61°C',
+                'stock' => $slot['stock'],
+                'capacity' => $slot['capacity'],
+                'minimum_stock' => $slot['minimum_stock'],
+                'duration' => $elapsedMinutes !== null ? $this->formatDuration($elapsedMinutes) : '—',
+                'remaining' => $remainingMinutes !== null ? $this->formatDuration($remainingMinutes) : '—',
+                'status' => $shelfStatus,
+                'stock_status' => $slot['status'],
+                'stock_percent' => $slot['stock_percent'],
+                'duration_timestamp' => $record !== null
+                    ? Carbon::parse(
+                        $record->getRawOriginal('last_restocked_at'),
+                        'Asia/Jakarta',
+                    )->timestamp
+                    : null,
+            ];
+        }, $slots);
+        $needsReplacement = count(array_filter(
+            $shelfLifeRows,
+            fn (array $row): bool => ($row['status']['value'] ?? null) === 'rendah',
+        ));
+        $dangerous = count(array_filter(
+            $shelfLifeRows,
+            fn (array $row): bool => ($row['status']['value'] ?? null) === 'habis',
+        ));
+        $restockLogs = RestockLog::query()
+            ->orderByDesc('restocked_at')
+            ->orderByDesc('id')
+            ->limit(self::MAX_RESTOCK_HISTORY)
+            ->get();
+        $discardedProducts = DiscardedProduct::query()
+            ->whereIn('restocked_at', $restockLogs->pluck('restocked_at'))
+            ->get()
+            ->keyBy(fn (DiscardedProduct $discarded): string => $this->restockKey(
+                $discarded->slot_code,
+                $discarded->product_name,
+                $discarded->restocked_at,
+            ));
+        $restockHistory = $restockLogs
+            ->map(fn (RestockLog $log): array => [
+                'date' => $log->restocked_at->format('d/m/Y H:i'),
+                'slot' => $log->slot_code,
+                'product' => $log->product_name,
+                'quantity' => '+'.$log->quantity_added,
+                'discarded_quantity' => $discardedProducts
+                    ->get($this->restockKey($log->slot_code, $log->product_name, $log->restocked_at))
+                    ?->quantity,
+            ])
+            ->all();
+
+        return response()->view('pages.inventory_stok', [
             'machineStatus' => $machineData['machineStatus'],
             'inventory' => [
                 'summary' => [
@@ -99,8 +156,10 @@ class InventoryController extends Controller
                     ],
                     [
                         'label' => 'Segera Kadaluarsa',
-                        'value' => '—',
-                        'detail' => 'Data kedaluwarsa belum tersedia dari API.',
+                        'value' => $needsReplacement.' Produk',
+                        'detail' => $dangerous > 0
+                            ? $dangerous.' produk berstatus Bahaya'
+                            : 'Perlu diganti dalam kurang dari 6 jam',
                     ],
                     [
                         'label' => 'Slot Kosong',
@@ -112,9 +171,9 @@ class InventoryController extends Controller
                 ],
                 'slots' => $slots,
                 'shelfLifeRows' => $shelfLifeRows,
-                'restockHistory' => $apiRows === [] ? [] : $restockHistory,
+                'restockHistory' => $restockHistory,
             ],
-        ]);
+        ])->header('Cache-Control', 'no-store, private');
     }
 
     public function update(UpdateSlotRequest $request, string $slot): RedirectResponse
@@ -135,6 +194,70 @@ class InventoryController extends Controller
         return redirect()->route('inventory');
     }
 
+    public function restock(ApiController $api, string $slot): RedirectResponse
+    {
+        $apiRows = $api->getMachineData()['inventory'];
+        $row = null;
+
+        foreach ($apiRows as $apiRow) {
+            if (($apiRow['slot_code'] ?? null) === $slot) {
+                $row = $apiRow;
+                break;
+            }
+        }
+
+        abort_if($row === null, 404);
+
+        $updates = session('operator.slot_updates', []);
+        $now = now('Asia/Jakarta');
+        $currentStock = (int) ($updates[$slot]['stock'] ?? $row['quantity'] ?? 0);
+        $capacity = (int) ($row['maximum_stock'] ?? 0);
+        $product = $updates[$slot]['product'] ?? $row['product']['name'] ?? 'Produk Slot '.$slot;
+        $operatorName = Auth::guard('operator')->user()?->username;
+
+        DB::transaction(function () use (
+            $slot,
+            $product,
+            $currentStock,
+            $capacity,
+            $now,
+            $operatorName,
+        ): void {
+            DiscardedProduct::query()->create([
+                'slot_code' => $slot,
+                'product_name' => $product,
+                'quantity' => $currentStock,
+                'restocked_at' => $now,
+                'operator_name' => $operatorName,
+            ]);
+
+            RestockLog::query()->create([
+                'slot_code' => $slot,
+                'product_name' => $product,
+                'quantity_added' => $capacity,
+                'restocked_at' => $now,
+                'operator_name' => $operatorName,
+            ]);
+
+            ShelfLife::query()->updateOrCreate(
+                ['slot_code' => $slot],
+                [
+                    'product_name' => $product,
+                    'last_restocked_at' => $now,
+                ],
+            );
+        });
+
+        $updates[$slot] = array_merge($updates[$slot] ?? [], [
+            'stock' => $capacity,
+            'filled_at' => $now->format('d/m/Y H:i'),
+            'filled_at_timestamp' => $now->timestamp,
+        ]);
+        session(['operator.slot_updates' => $updates]);
+
+        return redirect()->route('inventory');
+    }
+
     private function stockStatus(int $stock, int $minimumStock): StockStatus
     {
         return StockStatus::fromStock($stock, $minimumStock);
@@ -143,5 +266,32 @@ class InventoryController extends Controller
     private function stockPercentage(int $stock, int $capacity): int
     {
         return $capacity > 0 ? (int) round(($stock / $capacity) * 100) : 0;
+    }
+
+    private function formatDuration(int $minutes): string
+    {
+        $absoluteMinutes = abs($minutes);
+        $hours = intdiv($absoluteMinutes, 60);
+        $remainingMinutes = $absoluteMinutes % 60;
+
+        return ($minutes < 0 ? '-' : '').$hours.'j '.$remainingMinutes.'m';
+    }
+
+    private function shelfStatus(int $remainingMinutes): array
+    {
+        if ($remainingMinutes < 0) {
+            return ['label' => 'Bahaya', 'value' => 'habis'];
+        }
+
+        if ($remainingMinutes < 360) {
+            return ['label' => 'Perlu diganti', 'value' => 'rendah'];
+        }
+
+        return ['label' => 'Aman', 'value' => 'aman'];
+    }
+
+    private function restockKey(string $slot, string $product, Carbon $restockedAt): string
+    {
+        return $slot.'|'.$product.'|'.$restockedAt->format('Y-m-d H:i:s');
     }
 }

@@ -100,7 +100,12 @@
             @forelse ($sales['transactions'] as $transaction)
                 <tr data-pagination-row>
                     <td>{{ data_get($transaction, 'time', '-') }}</td>
-                    <td>{{ data_get($transaction, 'product', '-') }}</td>
+                    <td>
+                        {{ data_get($transaction, 'product', '-') }}
+                        @if (data_get($transaction, 'is_simulated', false))
+                            <span class="badge badge--warning sales__simulation-badge">Simulasi</span>
+                        @endif
+                    </td>
                     <td class="data-table__right">{{ data_get($transaction, 'amount', '-') }}</td>
                 </tr>
             @empty

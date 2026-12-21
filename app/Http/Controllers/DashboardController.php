@@ -22,9 +22,11 @@ class DashboardController extends Controller
     {
         $machineData = $api->getMachineData();
         $slotUpdates = session('operator.slot_updates', []);
-        $slots = array_map(function (array $row, int $index) use ($slotUpdates): array {
+        $effectiveStocks = SalesController::effectiveStockMap($machineData['inventory']);
+        $slots = array_map(function (array $row, int $index) use ($slotUpdates, $effectiveStocks): array {
             $code = $row['slot_code'] ?? 'A'.($index + 1);
-            $stock = max(0, (int) ($slotUpdates[$code]['stock'] ?? $row['quantity'] ?? 0));
+            $stock = $effectiveStocks[SalesController::normalizeSlotCode($code)]
+                ?? max(0, (int) ($slotUpdates[$code]['stock'] ?? $row['quantity'] ?? 0));
             $minimumStock = max(0, (int) ($row['minimum_stock'] ?? 0));
             $productName = $row['product']['name'] ?? null;
             $stockStatus = StockStatus::fromStock($stock, $minimumStock);
@@ -148,7 +150,7 @@ class DashboardController extends Controller
     {
         $latestTemperature = TemperatureLog::query()
             ->latest('recorded_at')
-            ->first();
+            ->first(['device_id', 'temperature', 'status', 'recorded_at']);
         $now = now('UTC');
         $recordedAt = $latestTemperature?->recorded_at?->copy()->timezone('Asia/Jakarta')->locale('id');
         $isStale = $latestTemperature !== null
@@ -162,6 +164,8 @@ class DashboardController extends Controller
                 ->whereBetween('recorded_at', [$chartStart, $now])
                 ->selectRaw('SUBSTR(recorded_at, 1, 13) as hour_bucket, AVG(temperature) as average_temperature')
                 ->groupBy('hour_bucket')
+                ->orderBy('hour_bucket')
+                ->limit(24)
                 ->get()
                 ->mapWithKeys(function (object $row): array {
                     $localHour = Carbon::createFromFormat('Y-m-d H', $row->hour_bucket, 'UTC')

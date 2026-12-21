@@ -15,6 +15,14 @@ class ApiController extends Controller
 {
     public const MACHINE_ID = 3;
 
+    private const API_TIMEOUT_SECONDS = 6;
+
+    private const CACHE_FRESH_SECONDS = 60;
+
+    private const CACHE_STALE_SECONDS = 3600;
+
+    private const STALE_FALLBACK_HOURS = 24;
+
     /**
      * @throws ConnectionException
      */
@@ -58,25 +66,25 @@ class ApiController extends Controller
         $staleCacheKey = $cacheKey.'.last-known-good';
 
         try {
-            return Cache::flexible($cacheKey, [15, 300], function () use ($apiUrl, $staleCacheKey): array {
+            return Cache::flexible($cacheKey, [self::CACHE_FRESH_SECONDS, self::CACHE_STALE_SECONDS], function () use ($apiUrl, $staleCacheKey): array {
                 $response = Http::acceptJson()
                     ->withToken(Sale::apiAccessToken())
-                    ->timeout(20)
+                    ->timeout(self::API_TIMEOUT_SECONDS)
                     ->get($apiUrl);
 
                 if ($response->status() === 401) {
                     $response = Http::acceptJson()
                         ->withToken(Sale::apiAccessToken(true))
-                        ->timeout(20)
+                        ->timeout(self::API_TIMEOUT_SECONDS)
                         ->get($apiUrl);
                 }
 
                 $machine = $this->machineDetailsFromPayload($response->throw()->json());
-                Cache::put($staleCacheKey, $machine, now()->addMinutes(15));
+                Cache::put($staleCacheKey, $machine, now()->addHours(self::STALE_FALLBACK_HOURS));
 
                 return $machine;
             });
-        } catch (ConnectionException|RequestException $exception) {
+        } catch (ConnectionException|RequestException|RuntimeException|UnexpectedValueException $exception) {
             $lastKnownMachine = Cache::get($staleCacheKey);
 
             if (is_array($lastKnownMachine)) {
@@ -98,9 +106,9 @@ class ApiController extends Controller
         $staleCacheKey = $cacheKey.'.last-known-good';
 
         try {
-            return Cache::flexible($cacheKey, [15, 300], function () use ($apiUrl, $staleCacheKey): array {
+            return Cache::flexible($cacheKey, [self::CACHE_FRESH_SECONDS, self::CACHE_STALE_SECONDS], function () use ($apiUrl, $staleCacheKey): array {
                 $payload = Http::acceptJson()
-                    ->timeout(20)
+                    ->timeout(self::API_TIMEOUT_SECONDS)
                     ->get($apiUrl)
                     ->throw()
                     ->json();
@@ -115,11 +123,11 @@ class ApiController extends Controller
                     }
                 }
 
-                Cache::put($staleCacheKey, $payload['data'], now()->addMinutes(15));
+                Cache::put($staleCacheKey, $payload['data'], now()->addHours(self::STALE_FALLBACK_HOURS));
 
                 return $payload['data'];
             });
-        } catch (ConnectionException|RequestException $exception) {
+        } catch (ConnectionException|RequestException|RuntimeException|UnexpectedValueException $exception) {
             $lastKnownRows = Cache::get($staleCacheKey);
 
             if (is_array($lastKnownRows)) {

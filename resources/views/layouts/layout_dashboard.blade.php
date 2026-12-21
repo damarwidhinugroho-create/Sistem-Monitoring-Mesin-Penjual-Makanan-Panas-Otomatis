@@ -13,7 +13,7 @@
     @stack('styles')
 </head>
 <body>
-    <div class="operator-layout">
+    <div class="operator-layout" data-page-enter-gate>
         <button class="sidebar-backdrop" type="button" data-sidebar-close aria-label="Tutup navigasi" tabindex="-1"></button>
         <x-sidebar :machine-status="$machineStatus" />
         <main class="operator-main">

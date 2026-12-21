@@ -19,9 +19,13 @@ class Sale extends Model
 
     private const TOKEN_CACHE_KEY = 'vending.sales.token';
 
-    private const ORDER_CACHE_FRESH_SECONDS = 15;
+    private const ORDER_CACHE_FRESH_SECONDS = 60;
 
-    private const ORDER_CACHE_STALE_SECONDS = 300;
+    private const ORDER_CACHE_STALE_SECONDS = 3600;
+
+    private const ORDER_STALE_FALLBACK_HOURS = 24;
+
+    private const API_TIMEOUT_SECONDS = 6;
 
     protected $fillable = ['machine_id', 'product_id', 'amount', 'payment_method', 'sold_at'];
 
@@ -98,30 +102,44 @@ class Sale extends Model
 
     public static function fetchSalesDataForPeriods(array $periods, ?string $orderCode = null): array
     {
+        $error = null;
+
         try {
             $orders = self::fetchOrders($orderCode);
             $orders = self::filterByMachine($orders);
             $orders = self::filterByCompletedStatus($orders);
+        } catch (ConnectionException) {
+            $orders = [];
+            $error = 'Tidak dapat terhubung ke API Vending.';
+        } catch (RuntimeException|UnexpectedValueException $exception) {
+            $orders = [];
+            $error = $exception->getMessage();
+        }
 
-            $periodData = [];
+        $orders = array_merge($orders, self::localSimulationOrders($orderCode));
 
-            foreach ($periods as $period) {
-                if (! $period instanceof SalesPeriod) {
-                    continue;
-                }
+        if ($orders === []) {
+            return self::emptyPeriodData($periods, $error ?? 'Data tidak ada/belum tersedia.');
+        }
 
-                $periodData[$period->value] = self::buildSalesData(
-                    self::filterByPeriod($orders, $period),
-                    $period
-                );
+        $periodData = [];
+
+        foreach ($periods as $period) {
+            if (! $period instanceof SalesPeriod) {
+                continue;
             }
 
-            return $periodData;
-        } catch (ConnectionException) {
-            return self::emptyPeriodData($periods, 'Tidak dapat terhubung ke API Vending.');
-        } catch (RuntimeException|UnexpectedValueException $exception) {
-            return self::emptyPeriodData($periods, $exception->getMessage());
+            $periodData[$period->value] = self::buildSalesData(
+                self::filterByPeriod($orders, $period),
+                $period
+            );
+
+            if ($error !== null) {
+                $periodData[$period->value]['error'] = $error;
+            }
         }
+
+        return $periodData;
     }
 
     private static function fetchOrders(?string $orderCode): array
@@ -132,27 +150,37 @@ class Sale extends Model
             'completed',
             $orderCode,
         ]));
+        $staleCacheKey = $cacheKey.'.last-known-good';
 
-        return Cache::flexible(
-            $cacheKey,
-            [self::ORDER_CACHE_FRESH_SECONDS, self::ORDER_CACHE_STALE_SECONDS],
-            function () use ($orderCode): array {
-                $token = self::authenticate();
-                $response = self::ordersRequest($token, $orderCode);
-
-                if ($response->status() === 401) {
-                    Cache::forget(self::TOKEN_CACHE_KEY);
-                    $token = self::authenticate(true);
+        try {
+            return Cache::flexible(
+                $cacheKey,
+                [self::ORDER_CACHE_FRESH_SECONDS, self::ORDER_CACHE_STALE_SECONDS],
+                function () use ($orderCode, $staleCacheKey): array {
+                    $token = self::authenticate();
                     $response = self::ordersRequest($token, $orderCode);
-                }
 
-                if (! $response->successful()) {
-                    throw new RuntimeException('Gagal mengambil data order dari API Vending.');
-                }
+                    if ($response->status() === 401) {
+                        Cache::forget(self::TOKEN_CACHE_KEY);
+                        $token = self::authenticate(true);
+                        $response = self::ordersRequest($token, $orderCode);
+                    }
 
-                return self::extractOrders($response->json());
-            }
-        );
+                    if (! $response->successful()) {
+                        throw new RuntimeException('Gagal mengambil data order dari API Vending.');
+                    }
+
+                    $orders = self::extractOrders($response->json());
+                    Cache::put($staleCacheKey, $orders, now()->addHours(self::ORDER_STALE_FALLBACK_HOURS));
+
+                    return $orders;
+                }
+            );
+        } catch (ConnectionException|RuntimeException|UnexpectedValueException) {
+            $staleOrders = Cache::get($staleCacheKey);
+
+            return is_array($staleOrders) ? $staleOrders : [];
+        }
     }
 
     private static function authenticate(bool $forceLogin = false): string
@@ -174,7 +202,7 @@ class Sale extends Model
 
         $apiUrl = self::apiUrl();
         $response = Http::acceptJson()
-            ->timeout(20)
+            ->timeout(self::API_TIMEOUT_SECONDS)
             ->post(rtrim($apiUrl, '/').'/auth/login', [
                 'email' => $email,
                 'password' => $password,
@@ -212,7 +240,7 @@ class Sale extends Model
 
         return Http::acceptJson()
             ->withToken($token)
-            ->timeout(20)
+            ->timeout(self::API_TIMEOUT_SECONDS)
             ->get(rtrim(self::apiUrl(), '/').'/orders', $query);
     }
 
@@ -406,6 +434,7 @@ class Sale extends Model
             'total_amount' => $revenueAmount,
             'created_at' => data_get($order, 'created_at'),
             'created_at_carbon' => $orderChartDate ?? $paymentChartDate,
+            'is_simulated' => (bool) data_get($order, 'is_simulated', false),
             'items' => $items,
             'payments' => $payments,
         ];
@@ -593,6 +622,7 @@ class Sale extends Model
                 $transactions[] = [
                     'time' => $time,
                     'product' => '-',
+                    'is_simulated' => (bool) $order['is_simulated'],
                     'amount' => $order['total_amount'] !== null
                         ? 'Rp'.number_format($order['total_amount'], 0, ',', '.')
                         : '-',
@@ -608,6 +638,7 @@ class Sale extends Model
                     'product' => is_string($item['product_name']) && trim($item['product_name']) !== ''
                         ? $item['product_name']
                         : '-',
+                    'is_simulated' => (bool) $order['is_simulated'],
                     'amount' => $amount !== null
                         ? 'Rp'.number_format($amount, 0, ',', '.')
                         : '-',
@@ -616,6 +647,23 @@ class Sale extends Model
         }
 
         return $transactions;
+    }
+
+    private static function localSimulationOrders(?string $orderCode): array
+    {
+        $query = Order::query()
+            ->where('is_simulated', true)
+            ->where('status', 'completed')
+            ->with(['items', 'payments'])
+            ->orderBy('created_at');
+
+        if ($orderCode !== null && trim($orderCode) !== '') {
+            $query->where('order_code', $orderCode);
+        }
+
+        return $query->get()
+            ->map(fn (Order $order): array => $order->toSalesOrder())
+            ->all();
     }
 
     private static function buildChart(array $orders, SalesPeriod $period): array

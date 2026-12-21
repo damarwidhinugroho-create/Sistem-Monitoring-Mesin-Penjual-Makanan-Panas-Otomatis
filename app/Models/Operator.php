@@ -9,7 +9,7 @@ class Operator extends Authenticatable
 {
     use Notifiable;
 
-    protected $fillable = ['name', 'username', 'password'];
+    protected $fillable = ['name', 'username', 'password', 'role'];
 
     protected $hidden = ['password', 'remember_token'];
 

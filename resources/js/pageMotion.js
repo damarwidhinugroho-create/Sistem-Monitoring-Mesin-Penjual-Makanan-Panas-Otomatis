@@ -5,6 +5,20 @@ const enterDuration = durationInSeconds('--motion-enter-duration', 500);
 const reducedDuration = durationInSeconds('--motion-reduced-duration', 120);
 const loginLayout = document.querySelector('.guest-layout');
 
+const announceUiReady = () => {
+    window.requestAnimationFrame(() => {
+        window.requestAnimationFrame(() => {
+            window.dispatchEvent(new Event('operator:ui-ready'));
+        });
+    });
+};
+
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', announceUiReady, { once: true });
+} else {
+    announceUiReady();
+}
+
 if (loginLayout) {
     const gsapPromise = import('gsap');
     const loginTransition = document.querySelector('[data-login-transition]');

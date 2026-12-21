@@ -45,21 +45,22 @@ if (slotDialog) {
     const slotId = slotDialog.querySelector('[data-slot-id]');
     const slotProduct = slotDialog.querySelector('[data-slot-product]');
     const slotPrice = slotDialog.querySelector('[data-slot-price]');
-    const stockInput = slotDialog.querySelector('[name="stock"]');
+    const restockButton = slotDialog.querySelector('[data-open-restock-confirm]');
+    const restockConfirmDialog = document.querySelector('[data-restock-confirm-dialog]');
+    const restockConfirmForm = restockConfirmDialog?.querySelector('[data-restock-confirm-form]');
+    let restockUrl = '';
 
     document.querySelectorAll('[data-open-slot]').forEach((button) => {
         button.addEventListener('click', () => {
-            if (!slotForm || !slotTitle || !slotId || !slotProduct || !slotPrice || !stockInput) {
+            if (!slotForm || !slotTitle || !slotId || !slotProduct || !slotPrice) {
                 return;
             }
 
-            slotForm.action = button.dataset.updateUrl;
             slotTitle.textContent = 'Edit Stok';
             slotId.textContent = button.dataset.openSlot;
             slotProduct.textContent = button.dataset.slotProduct;
             slotPrice.textContent = button.dataset.slotPrice;
-            stockInput.value = button.dataset.slotStock;
-            stockInput.max = button.dataset.slotCapacity;
+            restockUrl = button.dataset.restockUrl ?? '';
             slotDialog.showModal();
         });
     });
@@ -71,6 +72,25 @@ if (slotDialog) {
     slotDialog.addEventListener('click', (event) => {
         if (event.target === slotDialog) {
             slotDialog.close();
+        }
+    });
+
+    restockButton?.addEventListener('click', () => {
+        if (!restockConfirmDialog || !restockConfirmForm || !restockUrl) {
+            return;
+        }
+
+        restockConfirmForm.action = restockUrl;
+        restockConfirmDialog.showModal();
+    });
+
+    restockConfirmDialog?.querySelectorAll('[data-close-restock-confirm]').forEach((button) => {
+        button.addEventListener('click', () => restockConfirmDialog.close());
+    });
+
+    restockConfirmDialog?.addEventListener('click', (event) => {
+        if (event.target === restockConfirmDialog) {
+            restockConfirmDialog.close();
         }
     });
 }

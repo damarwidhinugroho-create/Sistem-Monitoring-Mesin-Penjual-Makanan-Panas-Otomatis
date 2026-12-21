@@ -198,6 +198,7 @@ if (temperatureRefresh) {
         timeZone: 'Asia/Jakarta',
     });
     let refreshInProgress = false;
+    let currentAbortController = null;
     let temperatureIsStale = temperatureCard?.dataset.temperatureIsStale === 'true';
     let lastTemperatureRecordedAt = temperatureCard?.dataset.temperatureLastReading ?? '';
 
@@ -247,11 +248,19 @@ if (temperatureRefresh) {
         }
 
         refreshInProgress = true;
+        const abortController = new AbortController();
+        currentAbortController = abortController;
+        let timedOut = false;
+        const timeoutId = window.setTimeout(() => {
+            timedOut = true;
+            abortController.abort();
+        }, 3500);
 
         try {
             const response = await fetch(temperatureRefresh.dataset.temperatureRefreshUrl, {
                 cache: 'no-store',
                 headers: { Accept: 'application/json' },
+                signal: abortController.signal,
             });
 
             if (!response.ok) {
@@ -302,15 +311,28 @@ if (temperatureRefresh) {
                 temperatureChart.update(reduceMotion ? 'none' : undefined);
             }
         } catch (error) {
-            console.error('Gagal memperbarui data suhu perangkat IoT.', error);
+            if (!(error instanceof DOMException && error.name === 'AbortError' && !timedOut)) {
+                console.error('Gagal memperbarui data suhu perangkat IoT.', error);
+            }
         } finally {
+            window.clearTimeout(timeoutId);
+            currentAbortController = null;
             refreshInProgress = false;
         }
     };
 
-    if (Number.isFinite(refreshInterval) && refreshInterval > 0) {
-        window.setInterval(refreshTemperature, refreshInterval);
+    const pollingInterval = Math.max(Number.isFinite(refreshInterval) ? refreshInterval : 0, 15000);
+    if (pollingInterval > 0) {
+        window.setInterval(refreshTemperature, pollingInterval);
     }
+    document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) {
+            refreshTemperature();
+        }
+    });
+    window.addEventListener('pagehide', () => {
+        currentAbortController?.abort();
+    }, { once: true });
 }
 
 document.querySelectorAll('[data-chart-period]').forEach((button) => {

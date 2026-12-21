@@ -12,7 +12,7 @@
     @stack('styles')
 </head>
 <body>
-    <main class="guest-layout">
+    <main class="guest-layout @yield('main-class')">
         @yield('content')
     </main>
     <div class="login-transition" data-login-transition hidden aria-hidden="true" role="status">
