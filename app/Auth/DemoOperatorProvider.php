@@ -9,11 +9,15 @@ use Illuminate\Support\Facades\Hash;
 
 class DemoOperatorProvider implements UserProvider
 {
-    private static ?string $demoPasswordHash = null;
+    private const DEMO_PASSWORD = 'budi123';
 
     public function retrieveById($identifier): ?Authenticatable
     {
-        return $identifier === '1' ? $this->demoOperator() : null;
+        return match ($identifier) {
+            '1' => $this->demoOperator(),
+            '2' => $this->simulationOperator(),
+            default => null,
+        };
     }
 
     public function retrieveByToken($identifier, $token): ?Authenticatable
@@ -32,15 +36,22 @@ class DemoOperatorProvider implements UserProvider
 
     public function retrieveByCredentials(array $credentials): ?Authenticatable
     {
-        return mb_strtolower(trim((string) ($credentials['username'] ?? ''))) === 'budi'
-            ? $this->demoOperator()
-            : null;
+        return match (mb_strtolower(trim((string) ($credentials['username'] ?? '')))) {
+            'budi' => $this->demoOperator(),
+            'simulasiorder' => $this->simulationOperator(),
+            default => null,
+        };
     }
 
     public function validateCredentials(Authenticatable $user, array $credentials): bool
     {
-        return isset($credentials['password'])
-            && Hash::check((string) $credentials['password'], $user->getAuthPassword());
+        if (! isset($credentials['password'])) {
+            return false;
+        }
+
+        return $user->getAttribute('role') === 'simulation'
+            ? Hash::check((string) $credentials['password'], (string) $user->getAuthPassword())
+            : hash_equals(self::DEMO_PASSWORD, (string) $credentials['password']);
     }
 
     public function rehashPasswordIfRequired(Authenticatable $user, array $credentials, bool $force = false): void
@@ -50,14 +61,27 @@ class DemoOperatorProvider implements UserProvider
 
     private function demoOperator(): Operator
     {
-        self::$demoPasswordHash ??= Hash::make('budi123');
-
         $operator = new Operator();
-        $operator->forceFill([
+        $operator->setRawAttributes([
             'id' => '1',
             'name' => 'Budi',
             'username' => 'Budi',
-            'password' => self::$demoPasswordHash,
+            'password' => self::DEMO_PASSWORD,
+            'role' => 'admin',
+        ]);
+
+        return $operator;
+    }
+
+    private function simulationOperator(): Operator
+    {
+        $operator = new Operator();
+        $operator->setRawAttributes([
+            'id' => '2',
+            'name' => 'Simulasi Order',
+            'username' => 'simulasiorder',
+            'password' => Hash::make('password'),
+            'role' => 'simulation',
         ]);
 
         return $operator;

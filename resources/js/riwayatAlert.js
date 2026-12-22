@@ -17,27 +17,38 @@ if (root) {
         hour: '2-digit',
         minute: '2-digit',
         hourCycle: 'h23',
+        timeZone: 'Asia/Jakarta',
     }).format(new Date(value));
 
     const formatDateTime = (value) => {
         const date = new Date(value);
-        const day = new Intl.DateTimeFormat('id-ID', { day: '2-digit' }).format(date);
-        const month = new Intl.DateTimeFormat('id-ID', { month: 'short' }).format(date);
+        const day = new Intl.DateTimeFormat('id-ID', { day: '2-digit', timeZone: 'Asia/Jakarta' }).format(date);
+        const month = new Intl.DateTimeFormat('id-ID', { month: 'short', timeZone: 'Asia/Jakarta' }).format(date);
 
         return `${day} ${month} - ${formatTime(value)}`;
     };
 
     const localDateKey = (value) => {
-        const date = new Date(value);
-        const year = date.getFullYear();
-        const month = String(date.getMonth() + 1).padStart(2, '0');
-        const day = String(date.getDate()).padStart(2, '0');
+        const parts = new Intl.DateTimeFormat('en-CA', {
+            year: 'numeric',
+            month: '2-digit',
+            day: '2-digit',
+            timeZone: 'Asia/Jakarta',
+        }).formatToParts(new Date(value));
+        const map = Object.fromEntries(parts.map(({ type, value: part }) => [type, part]));
 
-        return `${year}-${month}-${day}`;
+        return `${map.year}-${map.month}-${map.day}`;
     };
 
     const latestAlerts = [...alertRecords]
-        .sort((left, right) => new Date(right.occurredAt) - new Date(left.occurredAt))
+        .sort((left, right) => {
+            const leftRank = left.status === 'Unresolved' ? 0 : 1;
+            const rightRank = right.status === 'Unresolved' ? 0 : 1;
+            if (leftRank !== rightRank) {
+                return leftRank - rightRank;
+            }
+            return new Date(right.occurredAt) - new Date(left.occurredAt);
+        })
         .slice(0, 50);
 
     const visibleAlerts = () => latestAlerts

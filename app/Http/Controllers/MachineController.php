@@ -5,6 +5,8 @@ namespace App\Http\Controllers;
 use App\Enums\MachineStatus;
 use App\Models\TemperatureLog;
 use Illuminate\Contracts\View\View;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 class MachineController extends Controller
 {
@@ -12,6 +14,30 @@ class MachineController extends Controller
     {
         $machineData = $api->getMachineDetails();
         $machineStatus = $machineData['status'];
+        $machineRecord = Schema::hasTable('machines')
+            ? DB::table('machines')
+                ->where('id', ApiController::MACHINE_ID)
+                ->first(['machine_code', 'name', 'location'])
+            : null;
+        $machineCode = is_string($machineRecord?->machine_code) && trim($machineRecord->machine_code) !== ''
+            ? trim($machineRecord->machine_code)
+            : (is_string($machineData['machine_code'] ?? null) && trim($machineData['machine_code']) !== ''
+                ? trim($machineData['machine_code'])
+                : null);
+        $machineName = is_string($machineRecord?->name) && trim($machineRecord->name) !== ''
+            ? trim($machineRecord->name)
+            : ($machineData['name'] ?? 'Mesin Vending');
+        $machineLocation = is_string($machineRecord?->location) && trim($machineRecord->location) !== ''
+            ? trim($machineRecord->location)
+            : ($machineData['location'] ?? '—');
+        $displayName = $machineCode !== null ? $machineCode.' - '.$machineName : $machineName;
+        $inventoryRows = $api->getMachineData()['inventory'];
+        $effectiveStocks = SalesController::effectiveStockMap($inventoryRows);
+        $totalSlots = count($inventoryRows);
+        $activeSlots = count(array_filter(
+            $inventoryRows,
+            fn (array $row): bool => ($effectiveStocks[SalesController::normalizeSlotCode((string) ($row['slot_code'] ?? ''))] ?? (int) ($row['quantity'] ?? 0)) > 0,
+        ));
         $latestTemperature = TemperatureLog::query()->latest('recorded_at')->first();
         $sensorIsOnline = $latestTemperature !== null
             && $latestTemperature->recorded_at->gt(now('UTC')->subMinutes(TemperatureLog::STALE_AFTER_MINUTES));
@@ -31,14 +57,15 @@ class MachineController extends Controller
                 'status' => $machineStatus,
                 'details' => [
                     'machine_id' => $machineData['id'],
-                    'name' => $machineData['name'],
-                    'location' => $machineData['location'],
+                    'machine_code' => $machineCode ?? '—',
+                    'name' => $machineName,
+                    'location' => $machineLocation,
                     'sensor_status' => $sensorStatus,
                     'temperature' => $latestTemperature?->temperature,
                     'temperature_updated_at' => $temperatureUpdatedAt ?? 'Belum ada data',
                     'updated_at' => $temperatureUpdatedAt ?? 'Belum ada data sensor IoT',
                     'cabinet_temperature' => 'Suhu Cabinet Sekarang Aman +60C',
-                    'slots' => '3 slot aktif',
+                    'slots' => $activeSlots.'/'.$totalSlots.' slot aktif',
                     'payment' => 'Qris',
                     'machine_type' => 'Makanan panas',
                     'current_problem' => 'Masalah Saat Ini Slot A3 - Lewat 46 menit',

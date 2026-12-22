@@ -1,5 +1,5 @@
 export function paginateList({ items, controls, count, pagination, viewAllButton, itemLabel, pageSize = 6 }) {
-    const hasControls = Boolean(controls && count && pagination && viewAllButton);
+    const hasControls = Boolean(controls && count && pagination);
     let visibleItems = items;
     let currentPage = 1;
     let showAll = false;
@@ -29,7 +29,9 @@ export function paginateList({ items, controls, count, pagination, viewAllButton
         count.textContent = showAll
             ? `Menampilkan semua ${visibleItems.length} ${itemLabel}`
             : `Menampilkan ${visibleItems.length === 0 ? 0 : start + 1}–${end} dari ${visibleItems.length} ${itemLabel}`;
-        viewAllButton.textContent = showAll ? 'Tampilkan per halaman' : 'Lihat semua';
+        if (viewAllButton) {
+            viewAllButton.textContent = showAll ? 'Tampilkan per halaman' : 'Lihat semua';
+        }
         pagination.hidden = showAll || pageCount <= 1;
         pagination.replaceChildren();
 
@@ -83,11 +85,13 @@ export function paginateList({ items, controls, count, pagination, viewAllButton
             render();
         });
 
-        viewAllButton.addEventListener('click', () => {
-            showAll = !showAll;
-            currentPage = 1;
-            render();
-        });
+        if (viewAllButton) {
+            viewAllButton.addEventListener('click', () => {
+                showAll = !showAll;
+                currentPage = 1;
+                render();
+            });
+        }
     }
 
     render();

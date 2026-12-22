@@ -69,7 +69,8 @@
                                 <td>{{ $row['remaining'] ?? '—' }}</td>
                                 <td>
                                     @if ($row['status'] !== null)
-                                        <x-lencana-status :label="$row['status']->label()" :status="$row['status']->value" />
+                                        <x-lencana-status :label="$row['status']['label']"
+                                            :status="$row['status']['value']" />
                                     @else
                                         —
                                     @endif
@@ -170,7 +171,8 @@
                         data-slot-product="{{ $slot['product'] }}" data-slot-stock="{{ $slot['stock'] }}"
                         data-slot-price="{{ $slot['price'] }}"
                         data-slot-capacity="{{ $slot['capacity'] ?: 10 }}"
-                        data-update-url="{{ route('inventory.slots.update', ['slot' => $slot['slot']]) }}" aria-haspopup="dialog">
+                        data-restock-url="{{ route('inventory.slots.restock', ['slot' => $slot['slot']]) }}"
+                        aria-haspopup="dialog">
                         Edit
                     </button>
                 </article>
@@ -207,7 +209,12 @@
                         <td>{{ $log['date'] }}</td>
                         <td>{{ $log['slot'] }}</td>
                         <td>{{ $log['product'] }}</td>
-                        <td style="color:var(--safe); font-weight:600;">
+                        <td style="color:var(--safe); font-weight:600;"
+                            @if ($log['discarded_quantity'] !== null)
+                                data-discarded-quantity="{{ $log['discarded_quantity'] }}"
+                                title="Produk terbuang: {{ $log['discarded_quantity'] }}"
+                            @endif
+                        >
                             {{ str_starts_with((string) $log['quantity'], '+') ? $log['quantity'] : '+' . $log['quantity'] }}
                         </td>
                     </tr>
@@ -223,7 +230,6 @@
             <footer class="inventory__list-footer" data-pagination-controls hidden>
                 <p class="inventory__list-count" data-pagination-count aria-live="polite"></p>
                 <div class="inventory__list-actions">
-                    <button class="button" type="button" data-pagination-view-all>Lihat semua</button>
                     <nav class="pagination inventory__list-pagination" aria-label="Halaman riwayat restok"
                         data-pagination-nav>
                     </nav>
@@ -239,10 +245,7 @@
                 <h3 class="dialog__title" id="slot-dialog-title" data-slot-dialog-title>Edit Stok Slot</h3>
             </header>
 
-            <form method="POST" action="#" data-slot-form>
-                @csrf
-                @method('PATCH')
-
+            <div data-slot-form>
                 <div class="dialog__info" aria-label="Informasi slot (tidak dapat diedit)">
                     <div class="dialog__row dialog__info-row">
                         <span class="dialog__label">ID Slot</span>
@@ -259,14 +262,33 @@
                 </div>
 
                 <div class="dialog__row">
-                    <label class="dialog__label" for="slot-stock">Jumlah Stok</label>
-                    <input class="dialog__input" id="slot-stock" name="stock" type="number" min="0" required
-                        aria-required="true">
+                    <span class="dialog__label">Restok Produk</span>
+                    <button class="dialog__edit button button--primary" type="button"
+                        data-open-restock-confirm>Restok</button>
                 </div>
 
                 <div class="dialog__row dialog__actions">
                     <button class="button dialog__cancel" type="button" data-close-slot>Batal</button>
-                    <button class="dialog__edit button button--primary" type="submit">Simpan</button>
+                </div>
+            </div>
+        </div>
+    </dialog>
+
+    <dialog class="dialog dialog--confirm" data-restock-confirm-dialog
+        aria-labelledby="restock-confirm-title">
+        <div class="dialog__content">
+            <header class="dialog__header">
+                <h3 class="dialog__title" id="restock-confirm-title">Konfirmasi Restok</h3>
+            </header>
+
+            <form method="POST" action="#" data-restock-confirm-form>
+                @csrf
+                <p>Anda akan melakukan restok.</p>
+                <div class="dialog__row dialog__actions">
+                    <button class="button dialog__cancel" type="button"
+                        data-close-restock-confirm>Batal</button>
+                    <button class="dialog__edit button button--primary" type="submit"
+                        data-restock-submit>Restok</button>
                 </div>
             </form>
         </div>

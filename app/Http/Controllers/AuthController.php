@@ -13,13 +13,14 @@ class AuthController extends Controller
     public function create(): View|RedirectResponse
     {
         return Auth::guard('operator')->check()
-            ? redirect()->route('dashboard')
+            ? $this->redirectForOperator()
             : view('pages.Login.login');
     }
 
     public function store(LoginRequest $request): JsonResponse|RedirectResponse
     {
         $credentials = $request->validated();
+        $credentials['username'] = mb_strtolower(trim((string) $credentials['username']));
 
         if (! Auth::guard('operator')->attempt($credentials)) {
             return back()
@@ -30,10 +31,12 @@ class AuthController extends Controller
         $request->session()->regenerate();
 
         if ($request->ajax()) {
-            return response()->json(['redirect' => route('dashboard')]);
+            return response()->json(['redirect' => $this->redirectForOperator()->getTargetUrl()]);
         }
 
-        return redirect()->intended(route('dashboard'));
+        return Auth::guard('operator')->user()?->getAttribute('role') === 'simulation'
+            ? redirect()->route('simulation.order')
+            : redirect()->intended(route('dashboard'));
     }
 
     public function destroy(): RedirectResponse
@@ -43,5 +46,12 @@ class AuthController extends Controller
         request()->session()->regenerateToken();
 
         return redirect()->route('login');
+    }
+
+    private function redirectForOperator(): RedirectResponse
+    {
+        return Auth::guard('operator')->user()?->getAttribute('role') === 'simulation'
+            ? redirect()->route('simulation.order')
+            : redirect()->route('dashboard');
     }
 }

@@ -9,13 +9,51 @@ const prefetchedUrls = new Set();
 const transitionDestinationKey = 'saji:page-transition-destination';
 const loadingScreen = document.querySelector('[data-page-loading]');
 const pageContent = document.querySelector('.operator-content');
+const enterGate = document.querySelector('[data-page-enter-gate]');
 const motionStyles = getComputedStyle(document.documentElement);
 const toSeconds = (token, fallback) => (Number.parseFloat(motionStyles.getPropertyValue(token)) || fallback) / 1000;
 const pageDuration = toSeconds('--motion-page-duration', 250);
-const enterDuration = toSeconds('--motion-enter-duration', 500);
 const dropdownDuration = toSeconds('--motion-dropdown-duration', 200);
 const motionRise = Number.parseFloat(motionStyles.getPropertyValue('--motion-rise')) || 4;
 const minimumLoadingDuration = Number.parseFloat(motionStyles.getPropertyValue('--motion-loading-min-duration')) || 180;
+let uiReady = false;
+let pageShowHandled = false;
+let gateReleaseStarted = false;
+let gateSafetyTimer = null;
+
+const releaseEnterGate = () => {
+    if (!enterGate || gateReleaseStarted) {
+        return;
+    }
+
+    gateReleaseStarted = true;
+    if (gateSafetyTimer !== null) {
+        window.clearTimeout(gateSafetyTimer);
+        gateSafetyTimer = null;
+    }
+    enterGate.classList.add('is-releasing');
+    window.setTimeout(() => {
+        enterGate.removeAttribute('data-page-enter-gate');
+        enterGate.classList.remove('is-releasing');
+    }, 160);
+};
+
+const releaseEnterGateWhenReady = () => {
+    if (!uiReady || !pageShowHandled) {
+        return;
+    }
+
+    window.requestAnimationFrame(() => {
+        window.requestAnimationFrame(releaseEnterGate);
+    });
+};
+
+window.addEventListener('operator:ui-ready', () => {
+    uiReady = true;
+    releaseEnterGateWhenReady();
+}, { once: true });
+
+gateSafetyTimer = window.setTimeout(releaseEnterGate, 1200);
 
 function getMotionTargets() {
     const children = Array.from(pageContent.children).filter((child) => child !== loadingScreen);
@@ -36,10 +74,21 @@ function getInternalDestination(anchor) {
     return destination;
 }
 
+function isHeavyDestination(destination) {
+    return destination.pathname === '/dashboard'
+        || destination.pathname.startsWith('/dashboard/')
+        || destination.pathname === '/alerts'
+        || destination.pathname.startsWith('/alerts/');
+}
+
 function prefetchDestination(anchor) {
     const destination = getInternalDestination(anchor);
 
     if (!destination || destination.pathname === window.location.pathname && destination.search === window.location.search) {
+        return;
+    }
+
+    if (isHeavyDestination(destination)) {
         return;
     }
 
@@ -115,6 +164,26 @@ document.addEventListener('click', (event) => {
     }
 
     event.preventDefault();
+    let navigationStarted = false;
+    let fallbackTimer = null;
+    const navigateOnce = () => {
+        if (navigationStarted) {
+            return;
+        }
+
+        navigationStarted = true;
+        if (fallbackTimer !== null) {
+            window.clearTimeout(fallbackTimer);
+            fallbackTimer = null;
+        }
+        window.location.assign(destination.href);
+    };
+
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        navigateOnce();
+        return;
+    }
+
     try {
         window.sessionStorage.setItem(transitionDestinationKey, destination.href);
     } catch (error) {
@@ -127,7 +196,12 @@ document.addEventListener('click', (event) => {
     const skeletonShownAt = performance.now();
     loadingScreen.hidden = false;
     loadingScreen.setAttribute('aria-hidden', 'false');
+    fallbackTimer = window.setTimeout(navigateOnce, 180);
     transitionAnimations.then(([{ default: gsap }, { animate }]) => {
+        if (navigationStarted) {
+            return;
+        }
+
         const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
         animate(loadingScreen, { opacity: [0, 1] }, {
             duration: reduced ? toSeconds('--motion-reduced-duration', 120) : dropdownDuration,
@@ -139,13 +213,17 @@ document.addEventListener('click', (event) => {
             duration: reduced ? toSeconds('--motion-reduced-duration', 120) : pageDuration,
             ease: 'power1.in',
             onComplete: () => {
+                if (navigationStarted) {
+                    return;
+                }
+
                 const visibleDuration = performance.now() - skeletonShownAt;
-                window.setTimeout(() => window.location.assign(destination.href), Math.max(0, minimumLoadingDuration - visibleDuration));
+                window.setTimeout(navigateOnce, Math.max(0, minimumLoadingDuration - visibleDuration));
             },
         });
     }).catch((error) => {
         console.error('Page transition failed; navigating without animation.', error);
-        window.location.assign(destination.href);
+        navigateOnce();
     });
 });
 
@@ -154,10 +232,8 @@ function handlePageShow() {
         return;
     }
 
-    let isIncomingTransition = false;
     try {
         const pendingDestination = window.sessionStorage.getItem(transitionDestinationKey);
-        isIncomingTransition = pendingDestination === window.location.href;
         if (pendingDestination) {
             window.sessionStorage.removeItem(transitionDestinationKey);
         }
@@ -165,39 +241,14 @@ function handlePageShow() {
         console.error('Could not restore the loading skeleton state.', error);
     }
 
-    loadingScreen.hidden = !isIncomingTransition;
-    loadingScreen.setAttribute('aria-hidden', String(!isIncomingTransition));
-    if (isIncomingTransition) {
-        pageContent.setAttribute('aria-busy', 'true');
-    } else {
-        pageContent.removeAttribute('aria-busy');
-    }
+    loadingScreen.hidden = true;
+    loadingScreen.setAttribute('aria-hidden', 'true');
+    pageContent.removeAttribute('aria-busy');
     document.documentElement.classList.remove('page-scroll-locked');
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const skeletonShownAt = performance.now();
     window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
-    const animations = getMotionTargets().map((target) => animate(target, {
-        opacity: [0, 1],
-        y: reduced ? [0, 0] : [motionRise * 2.5, 0],
-    }, {
-        duration: reduced ? toSeconds('--motion-reduced-duration', 120) : enterDuration,
-        ease: 'easeOut',
-    }));
-
-    if (isIncomingTransition) {
-        const finishTransition = () => {
-            const visibleDuration = performance.now() - skeletonShownAt;
-            window.setTimeout(() => {
-                loadingScreen.hidden = true;
-                loadingScreen.setAttribute('aria-hidden', 'true');
-                pageContent.removeAttribute('aria-busy');
-            }, Math.max(0, minimumLoadingDuration - visibleDuration));
-        };
-        Promise.all(animations.map((animation) => animation.finished))
-            .then(finishTransition, finishTransition);
-    }
+    pageShowHandled = true;
+    releaseEnterGateWhenReady();
 }
 
 window.addEventListener('pageshow', handlePageShow);
-handlePageShow();
 

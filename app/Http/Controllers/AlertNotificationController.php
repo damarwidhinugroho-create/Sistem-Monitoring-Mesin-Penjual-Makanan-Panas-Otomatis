@@ -2,17 +2,21 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Alert;
 use App\Models\AlertHistory;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 class AlertNotificationController extends Controller
 {
-    public function __invoke(Request $request): JsonResponse
+    public function __invoke(Request $request, ApiController $api): JsonResponse
     {
         $validated = $request->validate([
             'after' => ['sometimes', 'integer', 'min:0'],
         ]);
+
+        Alert::syncFromSystem($api);
+
         $latestId = (int) (AlertHistory::max('id') ?? 0);
         $after = isset($validated['after']) ? (int) $validated['after'] : null;
         $alerts = $after === null
@@ -39,6 +43,8 @@ class AlertNotificationController extends Controller
                     $alert->device_id,
                 ),
             ])->values(),
+            'critical_alerts' => Alert::criticalBannerAlerts(),
+            'sidebar_counts' => Alert::sidebarCounts(),
         ])->header('Cache-Control', 'no-store, private');
     }
 }

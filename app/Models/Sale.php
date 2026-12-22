@@ -19,9 +19,13 @@ class Sale extends Model
 
     private const TOKEN_CACHE_KEY = 'vending.sales.token';
 
-    private const ORDER_CACHE_FRESH_SECONDS = 15;
+    private const ORDER_CACHE_FRESH_SECONDS = 60;
 
-    private const ORDER_CACHE_STALE_SECONDS = 300;
+    private const ORDER_CACHE_STALE_SECONDS = 3600;
+
+    private const ORDER_STALE_FALLBACK_HOURS = 24;
+
+    private const API_TIMEOUT_SECONDS = 6;
 
     protected $fillable = ['machine_id', 'product_id', 'amount', 'payment_method', 'sold_at'];
 
@@ -98,30 +102,44 @@ class Sale extends Model
 
     public static function fetchSalesDataForPeriods(array $periods, ?string $orderCode = null): array
     {
+        $error = null;
+
         try {
             $orders = self::fetchOrders($orderCode);
             $orders = self::filterByMachine($orders);
             $orders = self::filterByCompletedStatus($orders);
+        } catch (ConnectionException) {
+            $orders = [];
+            $error = 'Tidak dapat terhubung ke API Vending.';
+        } catch (RuntimeException|UnexpectedValueException $exception) {
+            $orders = [];
+            $error = $exception->getMessage();
+        }
 
-            $periodData = [];
+        $orders = array_merge($orders, self::localSimulationOrders($orderCode));
 
-            foreach ($periods as $period) {
-                if (! $period instanceof SalesPeriod) {
-                    continue;
-                }
+        if ($orders === []) {
+            return self::emptyPeriodData($periods, $error ?? 'Data tidak ada/belum tersedia.');
+        }
 
-                $periodData[$period->value] = self::buildSalesData(
-                    self::filterByPeriod($orders, $period),
-                    $period
-                );
+        $periodData = [];
+
+        foreach ($periods as $period) {
+            if (! $period instanceof SalesPeriod) {
+                continue;
             }
 
-            return $periodData;
-        } catch (ConnectionException) {
-            return self::emptyPeriodData($periods, 'Tidak dapat terhubung ke API Vending.');
-        } catch (RuntimeException|UnexpectedValueException $exception) {
-            return self::emptyPeriodData($periods, $exception->getMessage());
+            $periodData[$period->value] = self::buildSalesData(
+                self::filterByPeriod($orders, $period),
+                $period
+            );
+
+            if ($error !== null) {
+                $periodData[$period->value]['error'] = $error;
+            }
         }
+
+        return $periodData;
     }
 
     private static function fetchOrders(?string $orderCode): array
@@ -132,27 +150,37 @@ class Sale extends Model
             'completed',
             $orderCode,
         ]));
+        $staleCacheKey = $cacheKey.'.last-known-good';
 
-        return Cache::flexible(
-            $cacheKey,
-            [self::ORDER_CACHE_FRESH_SECONDS, self::ORDER_CACHE_STALE_SECONDS],
-            function () use ($orderCode): array {
-                $token = self::authenticate();
-                $response = self::ordersRequest($token, $orderCode);
-
-                if ($response->status() === 401) {
-                    Cache::forget(self::TOKEN_CACHE_KEY);
-                    $token = self::authenticate(true);
+        try {
+            return Cache::flexible(
+                $cacheKey,
+                [self::ORDER_CACHE_FRESH_SECONDS, self::ORDER_CACHE_STALE_SECONDS],
+                function () use ($orderCode, $staleCacheKey): array {
+                    $token = self::authenticate();
                     $response = self::ordersRequest($token, $orderCode);
-                }
 
-                if (! $response->successful()) {
-                    throw new RuntimeException('Gagal mengambil data order dari API Vending.');
-                }
+                    if ($response->status() === 401) {
+                        Cache::forget(self::TOKEN_CACHE_KEY);
+                        $token = self::authenticate(true);
+                        $response = self::ordersRequest($token, $orderCode);
+                    }
 
-                return self::extractOrders($response->json());
-            }
-        );
+                    if (! $response->successful()) {
+                        throw new RuntimeException('Gagal mengambil data order dari API Vending.');
+                    }
+
+                    $orders = self::extractOrders($response->json());
+                    Cache::put($staleCacheKey, $orders, now()->addHours(self::ORDER_STALE_FALLBACK_HOURS));
+
+                    return $orders;
+                }
+            );
+        } catch (ConnectionException|RuntimeException|UnexpectedValueException) {
+            $staleOrders = Cache::get($staleCacheKey);
+
+            return is_array($staleOrders) ? $staleOrders : [];
+        }
     }
 
     private static function authenticate(bool $forceLogin = false): string
@@ -174,7 +202,7 @@ class Sale extends Model
 
         $apiUrl = self::apiUrl();
         $response = Http::acceptJson()
-            ->timeout(20)
+            ->timeout(self::API_TIMEOUT_SECONDS)
             ->post(rtrim($apiUrl, '/').'/auth/login', [
                 'email' => $email,
                 'password' => $password,
@@ -212,7 +240,7 @@ class Sale extends Model
 
         return Http::acceptJson()
             ->withToken($token)
-            ->timeout(20)
+            ->timeout(self::API_TIMEOUT_SECONDS)
             ->get(rtrim(self::apiUrl(), '/').'/orders', $query);
     }
 
@@ -328,9 +356,16 @@ class Sale extends Model
             }
         }
 
-        $wastePercentage = $wasteKnown && $soldQuantity > 0
-            ? ($wastedQuantity / $soldQuantity) * 100
-            : null;
+        $window = self::chartWindow($period);
+        $windowStart = $window[0]['start'] ?? null;
+        $windowEnd = $window !== [] ? $window[array_key_last($window)]['end'] : null;
+        $productPerformanceData = self::buildProductPerformanceWithTotals($normalizedOrders, $windowStart, $windowEnd);
+
+        $wastePercentage = $productPerformanceData['total_products'] > 0
+            ? ($productPerformanceData['total_wasted'] / $productPerformanceData['total_products']) * 100
+            : ($wasteKnown && $soldQuantity > 0
+                ? ($wastedQuantity / $soldQuantity) * 100
+                : 0.0);
 
         return [
             'period' => $period,
@@ -341,7 +376,7 @@ class Sale extends Model
                 'waste_percentage' => $wastePercentage,
             ],
             'chart' => self::buildChart($normalizedOrders, $period),
-            'product_performance' => self::buildProductPerformance($normalizedOrders),
+            'product_performance' => $productPerformanceData['rows'],
             'transactions' => self::buildTransactions($normalizedOrders),
         ];
     }
@@ -406,6 +441,7 @@ class Sale extends Model
             'total_amount' => $revenueAmount,
             'created_at' => data_get($order, 'created_at'),
             'created_at_carbon' => $orderChartDate ?? $paymentChartDate,
+            'is_simulated' => (bool) data_get($order, 'is_simulated', false),
             'items' => $items,
             'payments' => $payments,
         ];
@@ -528,61 +564,176 @@ class Sale extends Model
         return [$value];
     }
 
-    private static function buildProductPerformance(array $orders): array
+    /**
+     * @return array{rows: array<int, array<string, string>>, total_products: float, total_wasted: float}
+     */
+    private static function buildProductPerformanceWithTotals(array $orders, ?Carbon $windowStart, ?Carbon $windowEnd): array
     {
         $performance = [];
 
-        foreach ($orders as $order) {
-            foreach ($order['items'] as $item) {
-                $key = (string) ($item['product_id'] ?? $item['product_name'] ?? 'unknown');
-                $name = is_string($item['product_name']) && trim($item['product_name']) !== ''
-                    ? $item['product_name']
-                    : null;
+        $ensureProduct = function (string $key, ?string $name) use (&$performance): void {
+            if (! isset($performance[$key])) {
+                $performance[$key] = [
+                    'product' => $name ?? '-',
+                    'sold' => 0.0,
+                    'total_products' => 0.0,
+                    'wasted' => 0.0,
+                    'latest_timestamp' => 0,
+                ];
+            } elseif (($performance[$key]['product'] === '-' || $performance[$key]['product'] === '') && $name !== null) {
+                $performance[$key]['product'] = $name;
+            }
+        };
 
-                if (! isset($performance[$key])) {
-                    $performance[$key] = [
-                        'product' => $name,
-                        'sold' => null,
-                        'wasted' => null,
-                    ];
+        $normalizeProductKey = function (?string $name): string {
+            $trimmed = trim((string) $name);
+
+            return $trimmed === '' ? '' : mb_strtolower($trimmed);
+        };
+
+        foreach ($orders as $order) {
+            $orderTimestamp = $order['created_at_carbon']?->getTimestamp() ?? 0;
+
+            foreach ($order['items'] as $item) {
+                $name = is_string($item['product_name']) && trim($item['product_name']) !== ''
+                    ? trim($item['product_name'])
+                    : null;
+                $key = $normalizeProductKey($name);
+
+                if ($key === '') {
+                    $key = 'unknown:'.($item['product_id'] ?? 'item');
+                }
+
+                $ensureProduct($key, $name);
+
+                if ($orderTimestamp > $performance[$key]['latest_timestamp']) {
+                    $performance[$key]['latest_timestamp'] = $orderTimestamp;
                 }
 
                 if ($item['qty'] !== null) {
-                    $performance[$key]['sold'] = ($performance[$key]['sold'] ?? 0) + $item['qty'];
+                    $performance[$key]['sold'] += $item['qty'];
                 }
 
                 if ($item['wasted_qty'] !== null) {
-                    $performance[$key]['wasted'] = ($performance[$key]['wasted'] ?? 0) + $item['wasted_qty'];
+                    $performance[$key]['wasted'] += $item['wasted_qty'];
                 }
             }
         }
 
-        $rows = array_map(function (array $product): array {
-            $wasteRate = $product['wasted'] !== null && $product['sold'] !== null && $product['sold'] > 0
-                ? ($product['wasted'] / $product['sold']) * 100
-                : null;
+        if ($windowStart !== null && $windowEnd !== null) {
+            foreach (RestockLog::query()->get(['product_name', 'quantity_added', 'restocked_at']) as $log) {
+                $rawRestockedAt = $log->getRawOriginal('restocked_at');
+
+                if (! $rawRestockedAt) {
+                    continue;
+                }
+
+                $restockedAt = Carbon::parse((string) $rawRestockedAt, 'Asia/Jakarta');
+
+                if ($restockedAt->lessThan($windowStart) || $restockedAt->greaterThan($windowEnd)) {
+                    continue;
+                }
+
+                $name = is_string($log->product_name) && trim($log->product_name) !== ''
+                    ? trim($log->product_name)
+                    : null;
+                $key = $normalizeProductKey($name);
+
+                if ($key === '') {
+                    continue;
+                }
+
+                $ensureProduct($key, $name);
+                $performance[$key]['total_products'] += (float) $log->quantity_added;
+                if ($restockedAt->getTimestamp() > $performance[$key]['latest_timestamp']) {
+                    $performance[$key]['latest_timestamp'] = $restockedAt->getTimestamp();
+                }
+            }
+
+            foreach (DiscardedProduct::query()->get(['product_name', 'quantity', 'restocked_at']) as $discarded) {
+                $rawRestockedAt = $discarded->getRawOriginal('restocked_at');
+
+                if (! $rawRestockedAt) {
+                    continue;
+                }
+
+                $restockedAt = Carbon::parse((string) $rawRestockedAt, 'Asia/Jakarta');
+
+                if ($restockedAt->lessThan($windowStart) || $restockedAt->greaterThan($windowEnd)) {
+                    continue;
+                }
+
+                $name = is_string($discarded->product_name) && trim($discarded->product_name) !== ''
+                    ? trim($discarded->product_name)
+                    : null;
+                $key = $normalizeProductKey($name);
+
+                if ($key === '') {
+                    continue;
+                }
+
+                $ensureProduct($key, $name);
+                $performance[$key]['wasted'] += (float) $discarded->quantity;
+                if ($restockedAt->getTimestamp() > $performance[$key]['latest_timestamp']) {
+                    $performance[$key]['latest_timestamp'] = $restockedAt->getTimestamp();
+                }
+            }
+        }
+
+        $totalProductsAll = 0.0;
+        $totalWastedAll = 0.0;
+
+        $rows = array_map(function (array $product) use (&$totalProductsAll, &$totalWastedAll): array {
+            $totalProducts = (float) $product['total_products'];
+            $wasted = (float) $product['wasted'];
+            $wasteRate = $totalProducts > 0 ? ($wasted / $totalProducts) * 100 : 0.0;
+
+            $totalProductsAll += $totalProducts;
+            $totalWastedAll += $wasted;
 
             return [
-                'product' => $product['product'] ?? '-',
-                'sold' => $product['sold'] !== null
-                    ? number_format($product['sold'], 0, ',', '.')
-                    : '-',
-                'wasted' => $product['wasted'] !== null
-                    ? number_format($product['wasted'], 0, ',', '.')
-                    : '-',
-                'waste_rate' => $wasteRate !== null
-                    ? number_format($wasteRate, 1, ',', '.').'%'
-                    : '-',
+                'product' => $product['product'] ?: '-',
+                'sold' => number_format((float) $product['sold'], 0, ',', '.'),
+                'total_products' => number_format($totalProducts, 0, ',', '.'),
+                'wasted' => number_format($wasted, 0, ',', '.'),
+                'waste_rate' => number_format($wasteRate, 1, ',', '.').'%',
+                'waste_rate_value' => round($wasteRate, 4),
+                'latest_timestamp' => (int) $product['latest_timestamp'],
+                '_sold_raw' => (float) $product['sold'],
             ];
         }, array_values($performance));
 
-        usort($rows, fn (array $left, array $right): int => (float) str_replace('.', '', $right['sold']) <=> (float) str_replace('.', '', $left['sold']));
+        usort($rows, function (array $left, array $right): int {
+            $byTime = $right['latest_timestamp'] <=> $left['latest_timestamp'];
 
-        return $rows;
+            if ($byTime !== 0) {
+                return $byTime;
+            }
+
+            return $right['_sold_raw'] <=> $left['_sold_raw'];
+        });
+
+        $rows = array_map(function (array $row): array {
+            unset($row['_sold_raw']);
+
+            return $row;
+        }, $rows);
+
+        return [
+            'rows' => $rows,
+            'total_products' => $totalProductsAll,
+            'total_wasted' => $totalWastedAll,
+        ];
     }
 
     private static function buildTransactions(array $orders): array
     {
+        usort(
+            $orders,
+            fn (array $left, array $right): int => ($right['created_at_carbon']?->getTimestamp() ?? 0)
+                <=> ($left['created_at_carbon']?->getTimestamp() ?? 0)
+        );
+
         $transactions = [];
 
         foreach ($orders as $order) {
@@ -593,6 +744,9 @@ class Sale extends Model
                 $transactions[] = [
                     'time' => $time,
                     'product' => '-',
+                    'unit_price' => '-',
+                    'qty' => '-',
+                    'is_simulated' => (bool) $order['is_simulated'],
                     'amount' => $order['total_amount'] !== null
                         ? 'Rp'.number_format($order['total_amount'], 0, ',', '.')
                         : '-',
@@ -603,11 +757,24 @@ class Sale extends Model
 
             foreach ($items as $item) {
                 $amount = $item['subtotal'] ?? $order['total_amount'];
+                $unitPrice = $item['unit_price'];
+
+                if ($unitPrice === null && $amount !== null && $item['qty'] !== null && $item['qty'] > 0) {
+                    $unitPrice = $amount / $item['qty'];
+                }
+
                 $transactions[] = [
                     'time' => $time,
                     'product' => is_string($item['product_name']) && trim($item['product_name']) !== ''
                         ? $item['product_name']
                         : '-',
+                    'unit_price' => $unitPrice !== null
+                        ? 'Rp'.number_format($unitPrice, 0, ',', '.')
+                        : '-',
+                    'qty' => $item['qty'] !== null
+                        ? number_format($item['qty'], 0, ',', '.')
+                        : '-',
+                    'is_simulated' => (bool) $order['is_simulated'],
                     'amount' => $amount !== null
                         ? 'Rp'.number_format($amount, 0, ',', '.')
                         : '-',
@@ -616,6 +783,23 @@ class Sale extends Model
         }
 
         return $transactions;
+    }
+
+    private static function localSimulationOrders(?string $orderCode): array
+    {
+        $query = Order::query()
+            ->where('is_simulated', true)
+            ->where('status', 'completed')
+            ->with(['items', 'payments'])
+            ->orderBy('created_at');
+
+        if ($orderCode !== null && trim($orderCode) !== '') {
+            $query->where('order_code', $orderCode);
+        }
+
+        return $query->get()
+            ->map(fn (Order $order): array => $order->toSalesOrder())
+            ->all();
     }
 
     private static function buildChart(array $orders, SalesPeriod $period): array

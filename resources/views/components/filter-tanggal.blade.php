@@ -16,7 +16,7 @@
         aria-controls="report-date-range-panel"
         data-date-range-trigger
     >
-        <span>Custom Tanggal</span>
+        <span data-date-range-label>Pilih Tanggal Ekspor</span>
         <svg class="period-picker__chevron" viewBox="0 0 12 12" aria-hidden="true"><path d="m2.5 4.5 3.5 3 3.5-3" /></svg>
     </button>
     <div class="date-range-picker__panel" id="report-date-range-panel" role="group" aria-label="Pilih rentang tanggal" hidden>

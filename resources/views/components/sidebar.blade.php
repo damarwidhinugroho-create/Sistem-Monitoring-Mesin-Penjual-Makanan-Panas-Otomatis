@@ -30,9 +30,23 @@
             <a class="sidebar__item {{ request()->routeIs('machine') ? 'sidebar__item--active' : '' }}" href="{{ route('machine') }}" @if(request()->routeIs('machine')) aria-current="page" @endif>
                 <x-ikon name="machine" :size="20" /><span>Mesin</span>
             </a>
+            @php
+                $sidebarAlertCounts = \App\Models\Alert::sidebarCounts();
+                $criticalCount = $sidebarAlertCounts['critical'] ?? 0;
+                $warningCount = $sidebarAlertCounts['warning'] ?? 0;
+            @endphp
             <a class="sidebar__item {{ request()->routeIs('alerts') ? 'sidebar__item--active' : '' }}" href="{{ route('alerts') }}" @if(request()->routeIs('alerts')) aria-current="page" @endif>
                 <x-ikon name="bell" :size="20" /><span>Alerts</span>
-                <span class="sidebar__badge" aria-label="3 alert belum diselesaikan">3</span>
+                @if ($criticalCount > 0 || $warningCount > 0)
+                    <span class="sidebar__badges">
+                        @if ($criticalCount > 0)
+                            <span class="sidebar__badge sidebar__badge--critical" aria-label="{{ $criticalCount }} alert critical belum diselesaikan">{{ $criticalCount }}</span>
+                        @endif
+                        @if ($warningCount > 0)
+                            <span class="sidebar__badge sidebar__badge--warning" aria-label="{{ $warningCount }} alert warning belum diselesaikan">{{ $warningCount }}</span>
+                        @endif
+                    </span>
+                @endif
             </a>
             <a class="sidebar__item {{ request()->routeIs('reports') ? 'sidebar__item--active' : '' }}" href="{{ route('reports') }}" @if(request()->routeIs('reports')) aria-current="page" @endif>
                 <x-ikon name="report" :size="20" /><span>Laporan</span>

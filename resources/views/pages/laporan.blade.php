@@ -6,13 +6,10 @@
 @section('page-subtitle', 'Ringkasan dan ekspor aktivitas vending machine')
 
 @section('content')
-    <div class="report-page" data-report-page>
+    <div class="report-page" data-report-page data-report-data-url="{{ route('reports.data') }}">
         <header class="report__heading">
             <div class="report__toolbar">
-                <nav class="report__periods" aria-label="Periode laporan" data-report-period>
-                    <button class="report__period is-active" type="button" data-period="day" aria-pressed="true">Hari</button>
-                    <button class="report__period" type="button" data-period="week" aria-pressed="false">Minggu</button>
-                    <button class="report__period" type="button" data-period="month" aria-pressed="false">Bulan</button>
+                <nav class="report__periods" aria-label="Pilih tanggal ekspor" data-report-period>
                     <x-filter-tanggal />
                 </nav>
                 <button class="report__export-button" type="button" data-open-export>
@@ -21,17 +18,6 @@
                 </button>
             </div>
         </header>
-
-        <section class="stat-grid report__summary" aria-label="Ringkasan laporan">
-            <x-kartu-ringkasan label="Total Transaksi" value="0" detail="Belum ada ekspor sebelumnya" :icon="false"
-                data-report-metric="transactions" />
-            <x-kartu-ringkasan label="Pendapatan" value="Rp 0" detail="Belum ada ekspor sebelumnya" :icon="false"
-                data-report-metric="revenue" />
-            <x-kartu-ringkasan label="Produk Terjual" value="0" detail="Belum ada ekspor sebelumnya" :icon="false"
-                data-report-metric="quantity" />
-            <x-kartu-ringkasan label="Aktivitas Restok" value="0" detail="Belum ada ekspor sebelumnya" :icon="false"
-                data-report-metric="restocks" />
-        </section>
 
         <section class="surface report__preview" aria-label="Riwayat ekspor laporan">
             <header class="report__preview-header">
@@ -43,8 +29,8 @@
             </header>
 
             <x-tabel-data class="report__table report__history-table" data-report-history-table
-                :headers="['TANGGAL EKSPOR', 'FILTER PERIODE', 'RENTANG TANGGAL', 'TRANSAKSI', 'PENDAPATAN', 'AKSI']">
-                <tr><td class="report__empty" colspan="6">Belum ada riwayat ekspor laporan.</td></tr>
+                :headers="['TANGGAL EKSPOR', 'FILTER PERIODE', 'RENTANG TANGGAL', 'PENDAPATAN', 'AKSI']">
+                <tr><td class="report__empty" colspan="5">Belum ada riwayat ekspor laporan.</td></tr>
             </x-tabel-data>
             <footer class="report__table-footer" data-report-history-footer hidden>
                 <p class="report__table-count" data-report-history-count aria-live="polite"></p>

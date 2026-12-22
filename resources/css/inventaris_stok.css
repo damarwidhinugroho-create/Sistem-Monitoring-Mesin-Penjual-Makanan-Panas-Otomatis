@@ -102,9 +102,9 @@
 
 .inventory__column-filter .custom-select {
     position: relative;
-    flex: 0 0 42px;
-    width: 42px;
-    min-width: 42px;
+    flex: 0 0 24px;
+    width: 24px;
+    min-width: 24px;
 }
 
 .inventory__column-filter .custom-select__value {
@@ -112,15 +112,15 @@
 }
 
 .inventory__column-filter .custom-select__trigger {
-    width: 42px;
-    min-width: 42px;
-    min-height: 36px;
+    width: 24px;
+    min-width: 24px;
+    min-height: 24px;
     justify-content: center;
     border: 0;
-    border-radius: 11px;
-    padding: 7px;
-    background: var(--brand-primary-dark);
-    color: var(--white);
+    border-radius: 0;
+    padding: 2px;
+    background: transparent;
+    color: var(--text-secondary);
 }
 
 .inventory__column-filter .custom-select__trigger svg {

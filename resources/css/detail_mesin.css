@@ -66,6 +66,48 @@
     color: var(--text-muted);
 }
 
+.machine__hero .badge,
+.machine__line .badge {
+    border-radius: var(--radius-pill);
+    font-weight: 700;
+}
+
+.machine__hero .badge--safe,
+.machine__hero .badge--online,
+.machine__line .badge--safe,
+.machine__line .badge--online {
+    border: 1.5px solid var(--safe);
+    background: var(--safe-light);
+    color: var(--safe);
+}
+
+.machine__hero .badge--safe .badge__dot,
+.machine__hero .badge--online .badge__dot,
+.machine__line .badge--safe .badge__dot,
+.machine__line .badge--online .badge__dot {
+    background: var(--safe);
+}
+
+.machine__hero .badge--critical,
+.machine__hero .badge--empty,
+.machine__hero .badge--offline,
+.machine__line .badge--critical,
+.machine__line .badge--empty,
+.machine__line .badge--offline {
+    border: 1.5px solid var(--critical);
+    background: var(--critical-light);
+    color: var(--critical);
+}
+
+.machine__hero .badge--critical .badge__dot,
+.machine__hero .badge--empty .badge__dot,
+.machine__hero .badge--offline .badge__dot,
+.machine__line .badge--critical .badge__dot,
+.machine__line .badge--empty .badge__dot,
+.machine__line .badge--offline .badge__dot {
+    background: var(--critical);
+}
+
 .machine__temperature {
     font-size: var(--type-stat);
     font-weight: 700;

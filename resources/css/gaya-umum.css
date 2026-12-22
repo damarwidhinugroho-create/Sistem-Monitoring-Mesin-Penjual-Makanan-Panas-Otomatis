@@ -252,6 +252,26 @@ button:focus-visible, a:focus-visible, input:focus-visible {
     min-height: 100vh;
 }
 
+.operator-layout[data-page-enter-gate]::before {
+    position: fixed;
+    z-index: 10000;
+    inset: 0;
+    background: var(--canvas);
+    content: '';
+    pointer-events: auto;
+}
+
+.operator-layout[data-page-enter-gate].is-releasing::before {
+    animation: page-enter-gate-fade var(--motion-reduced-duration) var(--motion-ease-out) forwards;
+    pointer-events: none;
+}
+
+@keyframes page-enter-gate-fade {
+    to {
+        opacity: 0;
+    }
+}
+
 /* Sidebar operator, termasuk logo, menu, tombol tema, dan profil. */
 .sidebar {
     position: fixed;
@@ -1244,6 +1264,7 @@ button:focus-visible, a:focus-visible, input:focus-visible {
     border-radius: var(--radius-sm);
     padding: var(--space-xs) var(--space-sm);
     background: var(--card);
+    box-shadow: none;
     color: var(--text-primary);
     font-size: var(--type-label);
     text-align: left;
@@ -1277,7 +1298,7 @@ button:focus-visible, a:focus-visible, input:focus-visible {
     border-radius: var(--radius-card);
     padding: var(--space-xs);
     background: var(--card);
-    box-shadow: var(--surface-shadow);
+    box-shadow: none;
     transform-origin: top right;
 }
 
@@ -1803,18 +1824,101 @@ button:focus-visible, a:focus-visible, input:focus-visible {
     flex: 0 0 20px;
 }
 
+.sidebar__badges {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin-left: auto;
+}
+
 .sidebar__badge {
     display: grid;
-    min-width: 24px;
-    height: 24px;
+    min-width: 22px;
+    height: 22px;
+    padding: 0 5px;
     place-items: center;
     border: 1.5px solid var(--sidebar-bg);
     border-radius: 999px;
-    margin-left: auto;
     background: var(--sidebar-accent);
     color: var(--sidebar-bg);
     font-size: 11px;
     font-weight: 800;
+    line-height: 1;
+}
+
+.sidebar__badge--critical {
+    background: var(--critical);
+    color: var(--white);
+}
+
+.sidebar__badge--warning {
+    background: var(--sidebar-accent);
+    color: var(--sidebar-bg);
+}
+
+.critical-alert-banner-stack {
+    display: grid;
+    gap: var(--space-sm);
+    margin: 0 0 var(--space-md);
+}
+
+.critical-alert-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-md);
+    border: 2px solid #8E1B1B;
+    border-radius: var(--radius-sm);
+    padding: 10px 14px;
+    background: #C62828;
+    color: var(--white);
+    font-size: var(--font-size-xs);
+    font-weight: 600;
+}
+
+.critical-alert-banner__link {
+    display: flex;
+    flex: 1 1 auto;
+    min-width: 0;
+    align-items: center;
+    gap: var(--space-sm);
+    color: inherit;
+    text-decoration: none;
+}
+
+.critical-alert-banner__link:hover {
+    text-decoration: underline;
+}
+
+.critical-alert-banner__dot {
+    width: 8px;
+    height: 8px;
+    flex: 0 0 8px;
+    border-radius: 50%;
+    background: #FFCDD2;
+}
+
+.critical-alert-banner__message {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.critical-alert-banner__dismiss {
+    display: grid;
+    width: 26px;
+    height: 26px;
+    flex: 0 0 26px;
+    place-items: center;
+    border: 0;
+    border-radius: 6px;
+    background: rgb(255 255 255 / 16%);
+    color: var(--white);
+    font-size: 16px;
+    line-height: 1;
+}
+
+.critical-alert-banner__dismiss:hover {
+    background: rgb(255 255 255 / 28%);
 }
 
 .sidebar__notification-toggle {

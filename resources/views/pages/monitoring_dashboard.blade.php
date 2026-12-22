@@ -3,7 +3,7 @@
 @section('title', 'Dashboard')
 @section('breadcrumb', 'DASHBOARD')
 @section('page-heading', 'Dashboard OVERVIEW')
-@section('page-subtitle', 'SJI-001 · Grand Indonesia / Pantau sajian, jaga kualitas.')
+@section('page-subtitle', $machineHeaderSubtitle ?? '')
 
 @section('content')
     @php
@@ -95,7 +95,7 @@
         <section class="dashboard__split-grid dashboard__split-grid--charts" aria-label="Grafik pendapatan dan riwayat suhu mesin">
             <x-panel
                 title="Grafik pendapatan"
-                description="Pendapatan transaksi selesai per jam atau per hari kerja."
+                description="Pendapatan transaksi per jam atau per hari"
                 class="dashboard__panel dashboard__panel--sales"
             >
                 <x-slot:actions>
@@ -105,6 +105,7 @@
                             aria-label="Periode grafik pendapatan"
                             data-dashboard-chart-period
                             data-chart-target="dashboard-sales-hour-chart"
+                            data-sales-refresh-url="{{ route('dashboard.temperature', ['include' => 'sales']) }}"
                         >
                             <option
                                 value="hour"
@@ -114,7 +115,7 @@
                             <option
                                 value="day"
                                 data-total="Rp{{ number_format(array_sum($dashboard['sales']['chart']['day']['values']), 0, ',', '.') }}"
-                                data-summary-label="Total Senin sampai Jumat"
+                                data-summary-label="Total hari ini – 5 hari terakhir"
                             >Per Hari</option>
                         </select>
                     </label>
@@ -173,14 +174,27 @@
                 class="dashboard__panel dashboard__panel--expiry"
             >
                 <x-slot:actions>
+                    <label class="dashboard__filter">
+                        <span class="visually-hidden">Filter status stok</span>
+                        <select aria-label="Filter status stok" data-dashboard-stock-filter>
+                            <option value="all">Semua</option>
+                            <option value="aman">Aman</option>
+                            <option value="rendah">Rendah</option>
+                            <option value="habis">Habis</option>
+                        </select>
+                    </label>
                     <a class="button button--secondary dashboard__action-link" href="{{ route('inventory') }}">
                         Kelola stok
                     </a>
                 </x-slot:actions>
 
                 <x-tabel-data :headers="['MENU / SLOT', 'STOK / KAPASITAS', 'KEDALUWARSA', 'STATUS STOK']">
-                    @forelse ($dashboard['inventory_preview'] as $inventoryRow)
-                        <tr>
+                    @forelse ($dashboard['inventory_preview'] as $index => $inventoryRow)
+                        <tr
+                            data-dashboard-stock-row
+                            data-stock-status="{{ $inventoryRow['status']->value }}"
+                            @if ($index >= 4) hidden @endif
+                        >
                             <td>
                                 <span class="dashboard__inventory-product">
                                     <strong>{{ $inventoryRow['product'] }}</strong>
@@ -195,7 +209,19 @@
                                     : '—' }}
                                 porsi
                             </td>
-                            <td><span class="dashboard__expiry-unavailable">Belum tersedia</span></td>
+                            <td>
+                                @if (! empty($inventoryRow['expiry']))
+                                    <span class="dashboard__expiry-cell">
+                                        <span class="dashboard__expiry-remaining">{{ $inventoryRow['expiry']['remaining'] }}</span>
+                                        <x-lencana-status
+                                            :label="$inventoryRow['expiry']['status']['label']"
+                                            :status="$inventoryRow['expiry']['status']['value']"
+                                        />
+                                    </span>
+                                @else
+                                    <span class="dashboard__expiry-unavailable">Belum tersedia</span>
+                                @endif
+                            </td>
                             <td>
                                 <x-lencana-status
                                     :label="$inventoryRow['status']->label()"
@@ -210,12 +236,40 @@
                             </td>
                         </tr>
                     @endforelse
+                    <tr data-dashboard-stock-empty hidden>
+                        <td class="dashboard__table-empty" colspan="4">
+                            Tidak ada slot yang sesuai dengan filter.
+                        </td>
+                    </tr>
                 </x-tabel-data>
-                @if ($dashboard['inventory_count'] > count($dashboard['inventory_preview']))
-                    <p class="dashboard__inventory-note">
-                        Menampilkan {{ count($dashboard['inventory_preview']) }} dari {{ $dashboard['inventory_count'] }} slot,
-                        diurutkan dari stok terendah.
-                    </p>
+                @if ($dashboard['inventory_count'] > 0)
+                    @php
+                        $initialTotalPages = max(1, (int) ceil($dashboard['inventory_count'] / 4));
+                    @endphp
+                    <footer class="dashboard__list-footer dashboard__stock-pagination" data-dashboard-stock-pagination>
+                        <p class="dashboard__list-count" data-dashboard-stock-note aria-live="polite">
+                            Menampilkan 1–{{ min(4, $dashboard['inventory_count']) }} dari {{ $dashboard['inventory_count'] }} slot
+                        </p>
+                        <div class="dashboard__list-actions">
+                            <span class="dashboard__page-info" data-dashboard-stock-page-info>
+                                Halaman 1 dari {{ $initialTotalPages }}
+                            </span>
+                            <nav class="dashboard__page-nav" aria-label="Navigasi halaman stok dan kedaluwarsa">
+                                <button
+                                    type="button"
+                                    class="button button--secondary dashboard__page-button"
+                                    data-dashboard-stock-prev
+                                    disabled
+                                >Prev</button>
+                                <button
+                                    type="button"
+                                    class="button button--secondary dashboard__page-button"
+                                    data-dashboard-stock-next
+                                    @if ($initialTotalPages <= 1) disabled @endif
+                                >Next</button>
+                            </nav>
+                        </div>
+                    </footer>
                 @endif
             </x-panel>
 
@@ -270,6 +324,113 @@
             </x-panel>
         </section>
     </div>
+
+    <script>
+        (function () {
+            const initDashboardStockFilter = () => {
+                const filter = document.querySelector('[data-dashboard-stock-filter]');
+                const rows = Array.from(document.querySelectorAll('[data-dashboard-stock-row]'));
+                const emptyRow = document.querySelector('[data-dashboard-stock-empty]');
+                const paginationFooter = document.querySelector('[data-dashboard-stock-pagination]');
+                const note = document.querySelector('[data-dashboard-stock-note]');
+                const pageInfo = document.querySelector('[data-dashboard-stock-page-info]');
+                const prevButton = document.querySelector('[data-dashboard-stock-prev]');
+                const nextButton = document.querySelector('[data-dashboard-stock-next]');
+
+                if (!filter || rows.length === 0) {
+                    return;
+                }
+
+                const pageSize = 4;
+                let currentPage = 1;
+
+                const renderPage = () => {
+                    const selected = filter.value || 'all';
+                    const matchingRows = rows.filter(
+                        (row) => selected === 'all' || row.dataset.stockStatus === selected,
+                    );
+                    const totalItems = matchingRows.length;
+                    const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
+
+                    if (currentPage > totalPages) {
+                        currentPage = totalPages;
+                    }
+
+                    const startIndex = (currentPage - 1) * pageSize;
+                    const endIndex = Math.min(startIndex + pageSize, totalItems);
+                    const visibleSet = new Set(matchingRows.slice(startIndex, endIndex));
+
+                    rows.forEach((row) => {
+                        row.hidden = !visibleSet.has(row);
+                    });
+
+                    if (emptyRow) {
+                        emptyRow.hidden = totalItems > 0;
+                    }
+
+                    if (paginationFooter) {
+                        paginationFooter.hidden = totalItems === 0;
+                    }
+
+                    if (note) {
+                        if (totalItems === 0) {
+                            note.textContent = 'Tidak ada slot yang cocok.';
+                        } else {
+                            const statusSuffix = selected === 'all'
+                                ? ''
+                                : ' (' + (filter.selectedOptions[0]?.textContent || selected) + ')';
+                            note.textContent = 'Menampilkan ' + (startIndex + 1) + '–' + endIndex + ' dari ' + totalItems + ' slot' + statusSuffix;
+                        }
+                    }
+
+                    if (pageInfo) {
+                        pageInfo.textContent = 'Halaman ' + currentPage + ' dari ' + totalPages;
+                    }
+
+                    if (prevButton) {
+                        prevButton.disabled = currentPage <= 1;
+                    }
+
+                    if (nextButton) {
+                        nextButton.disabled = currentPage >= totalPages;
+                    }
+                };
+
+                filter.addEventListener('change', () => {
+                    currentPage = 1;
+                    renderPage();
+                });
+
+                prevButton?.addEventListener('click', () => {
+                    if (currentPage > 1) {
+                        currentPage -= 1;
+                        renderPage();
+                    }
+                });
+
+                nextButton?.addEventListener('click', () => {
+                    const selected = filter.value || 'all';
+                    const matchingCount = rows.filter(
+                        (row) => selected === 'all' || row.dataset.stockStatus === selected,
+                    ).length;
+                    const totalPages = Math.max(1, Math.ceil(matchingCount / pageSize));
+
+                    if (currentPage < totalPages) {
+                        currentPage += 1;
+                        renderPage();
+                    }
+                });
+
+                renderPage();
+            };
+
+            if (document.readyState === 'loading') {
+                document.addEventListener('DOMContentLoaded', initDashboardStockFilter, { once: true });
+            } else {
+                initDashboardStockFilter();
+            }
+        })();
+    </script>
 @endsection
 
 @push('styles')
