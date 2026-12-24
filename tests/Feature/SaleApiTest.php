@@ -429,7 +429,8 @@ class SaleApiTest extends TestCase
             ->assertSee('data-chart-alt-labels=\'["Senin","Selasa","Rabu","Kamis","Jumat"]\'', false)
             ->assertSee('data-chart-alt-values=\'[0,0,0,0,7000]\'', false)
             ->assertDontSee('Perubahan vs periode sebelumnya')
-            ->assertSee('Pesanan hari ini')
+            ->assertSee('Transaksi Hari Ini')
+            ->assertDontSee('Pesanan hari ini')
             ->assertSee('>1<', false)
             ->assertSee('data-chart-type="bar"', false)
             ->assertSee('dashboard-sales-hour-chart', false);

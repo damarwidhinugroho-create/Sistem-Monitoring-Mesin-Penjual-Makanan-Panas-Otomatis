@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Enums\StockStatus;
 use App\Http\Controllers\ApiController;
+use App\Models\Alert;
 use App\Models\TemperatureLog;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
@@ -27,7 +28,54 @@ class OperatorPanelTest extends TestCase
 
         $response->assertRedirect('/dashboard');
         $this->assertSame('1', auth('operator')->id());
-        $this->get('/dashboard')->assertOk()->assertSee('Dashboard');
+        $this->get('/dashboard')
+            ->assertOk()
+            ->assertSee('Dashboard')
+            ->assertSee('<div class="dashboard__filter">', false)
+            ->assertDontSee('<label class="dashboard__filter">', false);
+    }
+
+    public function test_dashboard_groups_critical_alerts_when_three_are_unresolved(): void
+    {
+        $this->fakeInventoryApi();
+        $this->post('/login', [
+            'username' => 'Budi',
+            'password' => 'budi123',
+        ]);
+
+        foreach (['A01', 'A02'] as $slotCode) {
+            Alert::create([
+                'machine_id' => ApiController::MACHINE_ID,
+                'slot_code' => $slotCode,
+                'type' => Alert::TYPE_OUT_OF_STOCK,
+                'priority' => Alert::PRIORITY_CRITICAL,
+                'status' => Alert::STATUS_UNRESOLVED,
+                'detail' => "Stok habis pada Slot {$slotCode}.",
+                'fingerprint' => "test:out-of-stock:{$slotCode}",
+                'triggered_at' => now(),
+            ]);
+        }
+
+        $twoAlertResponse = $this->get('/dashboard')->assertOk();
+        $this->assertSame(2, substr_count($twoAlertResponse->getContent(), 'class="critical-alert-banner"'));
+        $twoAlertResponse->assertSee('Slot A01, segera lakukan restok!', false)
+            ->assertSee('Slot A02, segera lakukan restok!', false);
+
+        Alert::create([
+            'machine_id' => ApiController::MACHINE_ID,
+            'slot_code' => 'A03',
+            'type' => Alert::TYPE_OUT_OF_STOCK,
+            'priority' => Alert::PRIORITY_CRITICAL,
+            'status' => Alert::STATUS_UNRESOLVED,
+            'detail' => 'Stok habis pada Slot A03.',
+            'fingerprint' => 'test:out-of-stock:A03',
+            'triggered_at' => now(),
+        ]);
+
+        $threeAlertResponse = $this->get('/dashboard')->assertOk()
+            ->assertSee('Ada 3 alert critical yang belum terselesaikan.', false)
+            ->assertSee('Segera lakukan pemeriksaan dan tindakan pencegahan.', false);
+        $this->assertSame(1, substr_count($threeAlertResponse->getContent(), 'class="critical-alert-banner"'));
     }
 
     public function test_ajax_operator_login_returns_a_destination_without_redirecting_to_dashboard(): void
@@ -84,7 +132,9 @@ class OperatorPanelTest extends TestCase
         $this->get('/dashboard')
             ->assertOk()
             ->assertSee('data-page-loading', false)
+            ->assertSee('<div class="page-loading" data-page-loading aria-hidden="false">', false)
             ->assertSee('skeleton skeleton--card', false)
+            ->assertDontSee('data-page-enter-gate', false)
             ->assertDontSee('data-initial-page-loader', false)
             ->assertDontSee('data-theme-choice', false);
 

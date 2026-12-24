@@ -2,11 +2,18 @@ const button = document.querySelector('[data-alert-notification-enable]');
 
 if (button) {
     const label = button.querySelector('[data-alert-notification-label]');
-    const cursorKey = 'operator.alert-notifications.temperature-cursor.v1';
+    const cursorKey = 'operator.alert-notifications.temperature-cursor.v2';
+    const systemCursorKey = 'operator.alert-notifications.system-cursor.v1';
+    const pageTransitionKey = 'saji:page-transition-destination';
     const seenKey = (source, id) => `operator.alert-notifications.seen.${encodeURIComponent(source)}.${encodeURIComponent(id)}`;
     const audio = window.AudioContext ? new AudioContext() : null;
     const endpoint = button.dataset.feedUrl;
     const alertsUrl = button.dataset.alertsUrl;
+
+    if (!sessionStorage.getItem(pageTransitionKey)) {
+        sessionStorage.removeItem(cursorKey);
+        sessionStorage.removeItem(systemCursorKey);
+    }
 
     const updateButtonLabel = () => {
         if (!('Notification' in window)) {
@@ -126,15 +133,17 @@ if (button) {
         bannerStack.replaceChildren();
         bannerStack.hidden = visibleItems.length === 0;
 
-        visibleItems.forEach((item) => {
+        const appendBanner = (messageText, url, ids) => {
             const banner = document.createElement('div');
             banner.className = 'critical-alert-banner';
-            banner.dataset.criticalAlertId = String(item.id);
             banner.setAttribute('role', 'alert');
+            if (ids.length === 1) {
+                banner.dataset.criticalAlertId = ids[0];
+            }
 
             const link = document.createElement('a');
             link.className = 'critical-alert-banner__link';
-            link.href = item.url || alertsUrl;
+            link.href = url || alertsUrl;
 
             const dot = document.createElement('span');
             dot.className = 'critical-alert-banner__dot';
@@ -142,18 +151,35 @@ if (button) {
 
             const message = document.createElement('span');
             message.className = 'critical-alert-banner__message';
-            message.textContent = String(item.message ?? '');
+            message.textContent = messageText;
             link.append(dot, message);
 
             const dismissBtn = document.createElement('button');
             dismissBtn.type = 'button';
             dismissBtn.className = 'critical-alert-banner__dismiss';
-            dismissBtn.dataset.criticalAlertDismiss = String(item.id);
-            dismissBtn.setAttribute('aria-label', 'Tutup peringatan');
+            dismissBtn.dataset.criticalAlertDismiss = ids.join(' ');
+            dismissBtn.setAttribute(
+                'aria-label',
+                ids.length > 1 ? 'Tutup ringkasan alert critical' : 'Tutup peringatan',
+            );
             dismissBtn.textContent = '×';
 
             banner.append(link, dismissBtn);
             bannerStack.append(banner);
+        };
+
+        const groupThreshold = Number(bannerStack.dataset.criticalAlertGroupThreshold);
+        if (visibleItems.length >= groupThreshold) {
+            appendBanner(
+                `Ada ${visibleItems.length} alert critical yang belum terselesaikan. Segera periksa!. ➤`,
+                visibleItems[0].url,
+                visibleItems.map((item) => String(item.id)),
+            );
+            return;
+        }
+
+        visibleItems.forEach((item) => {
+            appendBanner(String(item.message ?? ''), item.url, [String(item.id)]);
         });
     };
 
@@ -215,8 +241,12 @@ if (button) {
                 return;
             }
             const id = String(dismissBtn.dataset.criticalAlertDismiss);
+            const ids = id.split(/\s+/).filter(Boolean);
+            if (ids.length === 0) {
+                return;
+            }
             const dismissed = readDismissed();
-            dismissed.add(id);
+            ids.forEach((alertId) => dismissed.add(alertId));
             writeDismissed(dismissed);
             dismissBtn.closest('.critical-alert-banner')?.remove();
             if (bannerStack.children.length === 0) {
@@ -242,10 +272,15 @@ if (button) {
         }, 3500);
 
         try {
-            const cursor = localStorage.getItem(cursorKey);
+            const cursor = sessionStorage.getItem(cursorKey);
+            const systemCursor = JSON.parse(sessionStorage.getItem(systemCursorKey) ?? 'null');
             const url = new URL(endpoint, window.location.href);
             if (cursor !== null) {
                 url.searchParams.set('after', cursor);
+            }
+            if (systemCursor?.at) {
+                url.searchParams.set('after_system_at', systemCursor.at);
+                url.searchParams.set('after_system_id', String(systemCursor.id));
             }
 
             const response = await fetch(url, {
@@ -265,14 +300,25 @@ if (button) {
                 updateSidebarBadges(result.sidebar_counts);
             }
             if (cursor === null) {
-                const current = Number(localStorage.getItem(cursorKey) ?? 0);
-                localStorage.setItem(cursorKey, String(Math.max(current, result.latest_id)));
-                return;
+                sessionStorage.setItem(cursorKey, String(Number(result.latest_id) || 0));
+            } else {
+                result.alerts.forEach(notifyNewAlert);
+                const current = Number(cursor) || 0;
+                sessionStorage.setItem(cursorKey, String(Math.max(current, Number(result.next_id) || 0)));
             }
 
-            result.alerts.forEach(notifyNewAlert);
-            const current = Number(localStorage.getItem(cursorKey) ?? 0);
-            localStorage.setItem(cursorKey, String(Math.max(current, result.next_id)));
+            if (systemCursor === null) {
+                sessionStorage.setItem(systemCursorKey, JSON.stringify({
+                    at: result.latest_system_at,
+                    id: Number(result.latest_system_id) || 0,
+                }));
+            } else {
+                (result.system_alerts ?? []).forEach(notifyNewAlert);
+                sessionStorage.setItem(systemCursorKey, JSON.stringify({
+                    at: result.next_system_at,
+                    id: Number(result.next_system_id) || 0,
+                }));
+            }
         } catch (error) {
             if (!(error instanceof DOMException && error.name === 'AbortError' && !timedOut)) {
                 console.error('Gagal memeriksa alert suhu baru.', error);

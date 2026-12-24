@@ -104,9 +104,8 @@ document.querySelectorAll('select:not([data-calendar-value])').forEach((select) 
         if (options[index]?.disabled) return;
         select.selectedIndex = index;
         renderValue();
-        select.dispatchEvent(new Event('change', { bubbles: true }));
         closeSelect(wrapper, false, true);
-        trigger.focus();
+        select.dispatchEvent(new Event('change', { bubbles: true }));
     };
 
     select.parentNode.insertBefore(wrapper, select);
@@ -163,6 +162,8 @@ document.querySelectorAll('select:not([data-calendar-value])').forEach((select) 
     select.addEventListener('change', () => {
         renderValue();
         closeSelect(wrapper, false, true);
+        select.blur();
+        trigger.focus();
     });
 });
 
@@ -174,7 +175,6 @@ document.addEventListener('click', (event) => {
 
 document.addEventListener('scroll', (event) => {
     document.querySelectorAll('.custom-select').forEach((wrapper) => {
-        if (event.target instanceof Node && wrapper.contains(event.target)) return;
         const listbox = wrapper.querySelector('[role="listbox"]');
         if (listbox && !listbox.hidden) closeSelect(wrapper, false, true);
     });
