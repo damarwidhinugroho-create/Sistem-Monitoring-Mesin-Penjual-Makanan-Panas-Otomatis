@@ -22,6 +22,22 @@ document.querySelectorAll('[data-paginated-list]').forEach((list) => {
 
     const tableBody = list.querySelector('.inventory__life-table tbody');
     const emptyRow = list.querySelector('[data-shelf-filter-empty]');
+    const updateFilterUrl = () => {
+        const url = new URL(window.location.href);
+
+        [
+            ['shelf_stock', stockSort.value],
+            ['shelf_duration', durationSort.value],
+        ].forEach(([key, value]) => {
+            if (value === 'all') {
+                url.searchParams.delete(key);
+            } else {
+                url.searchParams.set(key, value);
+            }
+        });
+
+        window.history.replaceState({}, '', url);
+    };
 
     const applyFilters = () => {
         const filteredRows = [...rows];
@@ -64,4 +80,7 @@ document.querySelectorAll('[data-paginated-list]').forEach((list) => {
 
     stockSort.addEventListener('change', applyFilters);
     durationSort.addEventListener('change', applyFilters);
+    stockSort.addEventListener('change', updateFilterUrl);
+    durationSort.addEventListener('change', updateFilterUrl);
+    updateFilterUrl();
 });

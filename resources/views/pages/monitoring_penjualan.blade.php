@@ -122,7 +122,7 @@
 
     <section class="surface sales__transactions" data-paginated-list data-item-label="transaksi">
         <h2 class="section-heading sales__table-heading">Riwayat Transaksi</h2>
-        <x-tabel-data class="sales__transaction-table" :headers="['TANGGAL', 'NAMA PRODUK', 'HARGA SATUAN', 'JUMLAH', 'TOTAL']">
+        <x-tabel-data class="sales__transaction-table" :headers="['TANGGAL', 'NAMA PRODUK', 'HARGA SATUAN', 'TOTAL']">
             @forelse ($sales['transactions'] as $transaction)
                 <tr data-pagination-row>
                     <td>{{ data_get($transaction, 'time', '-') }}</td>
@@ -133,11 +133,10 @@
                         @endif
                     </td>
                     <td>{{ data_get($transaction, 'unit_price', '-') }}</td>
-                    <td>{{ data_get($transaction, 'qty', '-') }}</td>
                     <td class="data-table__right">{{ data_get($transaction, 'amount', '-') }}</td>
                 </tr>
             @empty
-                <tr><td class="sales__table-empty" colspan="5">Data tidak ada/belum tersedia.</td></tr>
+                <tr><td class="sales__table-empty" colspan="4">Data tidak ada/belum tersedia.</td></tr>
             @endforelse
         </x-tabel-data>
         <div class="sales__list-footer" data-pagination-controls hidden>

@@ -596,6 +596,30 @@
     overflow: hidden;
 }
 
+.sales__transaction-table {
+    table-layout: fixed;
+}
+
+.sales__transaction-table th:nth-child(1),
+.sales__transaction-table td:nth-child(1) {
+    width: 22%;
+}
+
+.sales__transaction-table th:nth-child(2),
+.sales__transaction-table td:nth-child(2) {
+    width: 38%;
+}
+
+.sales__transaction-table th:nth-child(3),
+.sales__transaction-table td:nth-child(3) {
+    width: 20%;
+}
+
+.sales__transaction-table th:nth-child(4),
+.sales__transaction-table td:nth-child(4) {
+    width: 20%;
+}
+
 .sales__transaction-table th:last-child,
 .sales__transaction-table td:last-child {
     text-align: right;

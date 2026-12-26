@@ -31,9 +31,9 @@
                                 <div class="inventory__column-filter">
                                     <span>STOK</span>
                                     <select aria-label="Urutkan jumlah stok" data-shelf-stock-filter>
-                                        <option value="all">Semua</option>
-                                        <option value="ascending">Habis</option>
-                                        <option value="descending">Aman</option>
+                                        <option value="all" @selected($inventory['filters']['shelf_stock'] === 'all')>Semua</option>
+                                        <option value="ascending" @selected($inventory['filters']['shelf_stock'] === 'ascending')>Habis</option>
+                                        <option value="descending" @selected($inventory['filters']['shelf_stock'] === 'descending')>Aman</option>
                                     </select>
                                 </div>
                             </th>
@@ -41,9 +41,9 @@
                                 <div class="inventory__column-filter">
                                     <span>DURASI DI MESIN</span>
                                     <select aria-label="Urutkan durasi di mesin" data-shelf-duration-sort>
-                                        <option value="all">Semua</option>
-                                        <option value="newest">Terbaru</option>
-                                        <option value="oldest">Terlama</option>
+                                        <option value="all" @selected($inventory['filters']['shelf_duration'] === 'all')>Semua</option>
+                                        <option value="newest" @selected($inventory['filters']['shelf_duration'] === 'newest')>Terbaru</option>
+                                        <option value="oldest" @selected($inventory['filters']['shelf_duration'] === 'oldest')>Terlama</option>
                                     </select>
                                 </div>
                             </th>
@@ -127,11 +127,12 @@
             <h2 class="panel__title">Manajemen Stok</h2>
             <div class="inventory__slots-tools">
                 <div class="inventory__filter">
-                    <span>Urutkan</span>
-                    <select aria-label="Urutkan jumlah stok kartu" data-slot-stock-sort>
-                        <option value="all">Semua</option>
-                        <option value="ascending">Habis</option>
-                        <option value="descending">Aman</option>
+                    <span>Filter status</span>
+                    <select aria-label="Filter status slot" data-slot-status-filter>
+                        <option value="all" @selected($inventory['filters']['slot_status'] === 'all')>Semua</option>
+                        <option value="habis" @selected($inventory['filters']['slot_status'] === 'habis')>Habis</option>
+                        <option value="rendah" @selected($inventory['filters']['slot_status'] === 'rendah')>Rendah</option>
+                        <option value="aman" @selected($inventory['filters']['slot_status'] === 'aman')>Aman</option>
                     </select>
                 </div>
                 <div class="inventory__legend" aria-hidden="true">
@@ -144,7 +145,7 @@
 
         <div class="inventory__slot-grid" data-slot-grid-wrapper>
             @forelse ($inventory['slots'] as $slot)
-                <article class="slot-card" data-slot-card data-slot-status="{{ $slot['status']->value }}" data-slot-stock-quantity="{{ $slot['stock'] }}" aria-label="Slot {{ $slot['slot'] }}: {{ $slot['product'] }}">
+                <article class="slot-card" data-slot-card data-slot-code="{{ $slot['slot'] }}" data-slot-status="{{ $slot['status']->value }}" data-slot-stock-quantity="{{ $slot['stock'] }}" aria-label="Slot {{ $slot['slot'] }}: {{ $slot['product'] }}" @if ($inventory['filters']['slot_status'] !== 'all' && $inventory['filters']['slot_status'] !== $slot['status']->value) hidden @endif>
                     <div class="slot-card__top">
                         <span class="slot-card__slot">
                             {{ $slot['slot'] }}

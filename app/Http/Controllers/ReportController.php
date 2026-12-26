@@ -62,7 +62,7 @@ class ReportController extends Controller
         try {
             if (Schema::hasTable('orders') && Schema::hasTable('order_items')) {
                 $orders = Order::query()
-                    ->with('items')
+                    ->with('item')
                     ->where('machine_id', ApiController::MACHINE_ID)
                     ->where('status', 'completed')
                     ->orderBy('created_at')
@@ -78,7 +78,8 @@ class ReportController extends Controller
                         continue;
                     }
 
-                    if ($order->items->isEmpty()) {
+                    $item = $order->item;
+                    if ($item === null) {
                         $sales[] = [
                             'id' => (string) ($order->order_code ?: 'ORD-'.$order->id),
                             'occurredAt' => $occurredWib->toIso8601String(),
@@ -91,17 +92,15 @@ class ReportController extends Controller
                         continue;
                     }
 
-                    foreach ($order->items as $item) {
-                        $sales[] = [
-                            'id' => (string) ($order->order_code ?: 'ORD-'.$order->id),
-                            'occurredAt' => $occurredWib->toIso8601String(),
-                            'slot' => (string) ($item->slot_id ?: '—'),
-                            'product' => (string) ($item->product_name ?: '—'),
-                            'quantity' => (int) $item->qty,
-                            'unitPrice' => (float) $item->unit_price,
-                            'total' => (float) $item->subtotal,
-                        ];
-                    }
+                    $sales[] = [
+                        'id' => (string) ($order->order_code ?: 'ORD-'.$order->id),
+                        'occurredAt' => $occurredWib->toIso8601String(),
+                        'slot' => (string) ($item->slot_id ?: '—'),
+                        'product' => (string) ($item->product_name ?: '—'),
+                        'quantity' => (int) $item->qty,
+                        'unitPrice' => (float) $item->unit_price,
+                        'total' => (float) $item->subtotal,
+                    ];
                 }
             }
         } catch (\Throwable) {

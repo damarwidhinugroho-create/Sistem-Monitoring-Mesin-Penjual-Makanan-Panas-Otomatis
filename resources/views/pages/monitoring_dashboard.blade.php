@@ -51,7 +51,7 @@
                     class="dashboard__summary-card"
                 />
                 <x-kartu-ringkasan
-                    label="Pesanan hari ini"
+                    label="Transaksi Hari Ini"
                     :value="$dashboard['sales']['today']['orders'] !== null
                         ? number_format($dashboard['sales']['today']['orders'], 0, ',', '.')
                         : '0'"
@@ -99,8 +99,7 @@
                 class="dashboard__panel dashboard__panel--sales"
             >
                 <x-slot:actions>
-                    <label class="dashboard__filter">
-                        <span class="visually-hidden">Periode grafik pendapatan</span>
+                    <div class="dashboard__filter">
                         <select
                             aria-label="Periode grafik pendapatan"
                             data-dashboard-chart-period
@@ -118,7 +117,7 @@
                                 data-summary-label="Total hari ini – 5 hari terakhir"
                             >Per Hari</option>
                         </select>
-                    </label>
+                    </div>
                 </x-slot:actions>
                 <div class="dashboard__sales-summary" aria-label="Ringkasan pendapatan grafik">
                     <div>
@@ -174,15 +173,14 @@
                 class="dashboard__panel dashboard__panel--expiry"
             >
                 <x-slot:actions>
-                    <label class="dashboard__filter">
-                        <span class="visually-hidden">Filter status stok</span>
+                    <div class="dashboard__filter">
                         <select aria-label="Filter status stok" data-dashboard-stock-filter>
                             <option value="all">Semua</option>
                             <option value="aman">Aman</option>
                             <option value="rendah">Rendah</option>
                             <option value="habis">Habis</option>
                         </select>
-                    </label>
+                    </div>
                     <a class="button button--secondary dashboard__action-link" href="{{ route('inventory') }}">
                         Kelola stok
                     </a>

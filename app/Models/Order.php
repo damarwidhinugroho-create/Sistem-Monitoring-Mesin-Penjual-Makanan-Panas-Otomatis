@@ -5,6 +5,7 @@ namespace App\Models;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class Order extends Model
 {
@@ -26,9 +27,9 @@ class Order extends Model
         ];
     }
 
-    public function items(): HasMany
+    public function item(): HasOne
     {
-        return $this->hasMany(OrderItem::class);
+        return $this->hasOne(OrderItem::class);
     }
 
     public function payments(): HasMany
@@ -43,6 +44,8 @@ class Order extends Model
 
     public function toSalesOrder(): array
     {
+        $item = $this->item;
+
         return [
             'id' => $this->id,
             'order_code' => $this->order_code,
@@ -55,14 +58,14 @@ class Order extends Model
             )->timezone('Asia/Jakarta')->toIso8601String(),
             'is_simulated' => $this->is_simulated,
             'source' => $this->source,
-            'order_items' => $this->items->map(fn (OrderItem $item): array => [
+            'order_items' => $item === null ? [] : [[
                 'product_id' => $item->product_id,
                 'product_name' => $item->product_name,
                 'slot_id' => $item->slot_id,
                 'qty' => $item->qty,
                 'unit_price' => $item->unit_price,
                 'subtotal' => $item->subtotal,
-            ])->all(),
+            ]],
             'payments' => $this->payments->map(fn (Payment $payment): array => [
                 'payment_method' => $payment->payment_method,
                 'amount' => $payment->amount,

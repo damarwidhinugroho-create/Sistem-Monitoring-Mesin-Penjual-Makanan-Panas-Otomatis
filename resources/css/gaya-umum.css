@@ -252,26 +252,6 @@ button:focus-visible, a:focus-visible, input:focus-visible {
     min-height: 100vh;
 }
 
-.operator-layout[data-page-enter-gate]::before {
-    position: fixed;
-    z-index: 10000;
-    inset: 0;
-    background: var(--canvas);
-    content: '';
-    pointer-events: auto;
-}
-
-.operator-layout[data-page-enter-gate].is-releasing::before {
-    animation: page-enter-gate-fade var(--motion-reduced-duration) var(--motion-ease-out) forwards;
-    pointer-events: none;
-}
-
-@keyframes page-enter-gate-fade {
-    to {
-        opacity: 0;
-    }
-}
-
 /* Sidebar operator, termasuk logo, menu, tombol tema, dan profil. */
 .sidebar {
     position: fixed;

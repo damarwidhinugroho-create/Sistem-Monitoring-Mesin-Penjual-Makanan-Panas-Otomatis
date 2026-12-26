@@ -13,7 +13,7 @@
     @stack('styles')
 </head>
 <body>
-    <div class="operator-layout" data-page-enter-gate>
+    <div class="operator-layout">
         <button class="sidebar-backdrop" type="button" data-sidebar-close aria-label="Tutup navigasi" tabindex="-1"></button>
         <x-sidebar :machine-status="$machineStatus" />
         <main class="operator-main">
@@ -46,29 +46,50 @@
             <section class="operator-content">
                 @php
                     $initialCriticalAlerts = \App\Models\Alert::criticalBannerAlerts();
+                    $criticalAlertGroupThreshold = 3;
+                    $initialCriticalAlertIds = array_column($initialCriticalAlerts, 'id');
                 @endphp
                 <div
                     class="critical-alert-banner-stack"
                     data-critical-alert-stack
+                    data-critical-alert-group-threshold="{{ $criticalAlertGroupThreshold }}"
                     data-initial-critical-alerts='@json($initialCriticalAlerts)'
                     @if ($initialCriticalAlerts === []) hidden @endif
                 >
-                    @foreach ($initialCriticalAlerts as $criticalAlert)
-                        <div class="critical-alert-banner" data-critical-alert-id="{{ $criticalAlert['id'] }}" role="alert">
-                            <a class="critical-alert-banner__link" href="{{ $criticalAlert['url'] }}">
+                    @if (count($initialCriticalAlerts) >= $criticalAlertGroupThreshold)
+                        <div class="critical-alert-banner" role="alert">
+                            <a class="critical-alert-banner__link" href="{{ $initialCriticalAlerts[0]['url'] }}">
                                 <span class="critical-alert-banner__dot" aria-hidden="true"></span>
-                                <span class="critical-alert-banner__message">{{ $criticalAlert['message'] }}</span>
+                                <span class="critical-alert-banner__message">
+                                    Ada {{ count($initialCriticalAlerts) }} alert critical yang belum terselesaikan.
+                                    Segera lakukan pemeriksaan dan tindakan pencegahan.
+                                </span>
                             </a>
                             <button
                                 type="button"
                                 class="critical-alert-banner__dismiss"
-                                data-critical-alert-dismiss="{{ $criticalAlert['id'] }}"
-                                aria-label="Tutup peringatan"
+                                data-critical-alert-dismiss="{{ implode(' ', $initialCriticalAlertIds) }}"
+                                aria-label="Tutup ringkasan alert critical"
                             >&times;</button>
                         </div>
-                    @endforeach
+                    @else
+                        @foreach ($initialCriticalAlerts as $criticalAlert)
+                            <div class="critical-alert-banner" data-critical-alert-id="{{ $criticalAlert['id'] }}" role="alert">
+                                <a class="critical-alert-banner__link" href="{{ $criticalAlert['url'] }}">
+                                    <span class="critical-alert-banner__dot" aria-hidden="true"></span>
+                                    <span class="critical-alert-banner__message">{{ $criticalAlert['message'] }}</span>
+                                </a>
+                                <button
+                                    type="button"
+                                    class="critical-alert-banner__dismiss"
+                                    data-critical-alert-dismiss="{{ $criticalAlert['id'] }}"
+                                    aria-label="Tutup peringatan"
+                                >&times;</button>
+                            </div>
+                        @endforeach
+                    @endif
                 </div>
-                <div class="page-loading" data-page-loading hidden aria-hidden="true">
+                <div class="page-loading" data-page-loading aria-hidden="false">
                     <div class="page-loading__main" aria-hidden="true">
                         <header class="page-loading__heading">
                             <span class="skeleton skeleton--text page-loading__title"></span>
@@ -87,7 +108,7 @@
                             <span class="skeleton skeleton--card page-loading__panel"></span>
                         </section>
                     </div>
-                    <span class="visually-hidden" role="status" aria-live="polite">Memuat halaman berikutnya</span>
+                    <span class="visually-hidden" role="status" aria-live="polite">Memuat halaman</span>
                 </div>
                 @yield('content')
             </section>

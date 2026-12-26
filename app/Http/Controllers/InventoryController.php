@@ -9,6 +9,7 @@ use App\Models\RestockLog;
 use App\Models\ShelfLife;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -17,8 +18,9 @@ class InventoryController extends Controller
 {
     private const MAX_RESTOCK_HISTORY = 25;
 
-    public function index(ApiController $api): Response
+    public function index(ApiController $api, Request $request): Response
     {
+        $filters = $this->inventoryFilters($request);
         $machineData = $api->getMachineData();
         $apiRows = $machineData['inventory'];
         $updates = session('operator.slot_updates', []);
@@ -52,6 +54,8 @@ class InventoryController extends Controller
                 'stock_percent' => $this->stockPercentage($stock, $capacity),
             ];
         }, $apiRows, array_keys($apiRows));
+
+        $this->sortSlots($slots);
 
         $totalStock = array_sum(array_column($slots, 'stock'));
         $totalCapacity = array_sum(array_column($slots, 'capacity'));
@@ -107,6 +111,7 @@ class InventoryController extends Controller
                     : null,
             ];
         }, $slots);
+        $this->sortShelfLifeRows($shelfLifeRows, $filters);
         $needsReplacement = count(array_filter(
             $shelfLifeRows,
             fn (array $row): bool => ($row['status']['value'] ?? null) === 'rendah',
@@ -172,6 +177,7 @@ class InventoryController extends Controller
                 'slots' => $slots,
                 'shelfLifeRows' => $shelfLifeRows,
                 'restockHistory' => $restockHistory,
+                'filters' => $filters,
             ],
         ])->header('Cache-Control', 'no-store, private');
     }
@@ -191,10 +197,10 @@ class InventoryController extends Controller
 
         session(['operator.slot_updates' => $updates]);
 
-        return redirect()->route('inventory');
+        return redirect()->route('inventory', $this->inventoryFilterQuery($request));
     }
 
-    public function restock(ApiController $api, string $slot): RedirectResponse
+    public function restock(ApiController $api, Request $request, string $slot): RedirectResponse
     {
         $apiRows = $api->getMachineData()['inventory'];
         $row = null;
@@ -255,7 +261,108 @@ class InventoryController extends Controller
         ]);
         session(['operator.slot_updates' => $updates]);
 
-        return redirect()->route('inventory');
+        return redirect()->route('inventory', $this->inventoryFilterQuery($request));
+    }
+
+    /**
+     * @return array{slot_status: string, shelf_stock: string, shelf_duration: string}
+     */
+    private function inventoryFilters(Request $request): array
+    {
+        $allowedValues = [
+            'slot_status' => ['all', StockStatus::Habis->value, StockStatus::Rendah->value, StockStatus::Aman->value],
+            'shelf_stock' => ['all', 'ascending', 'descending'],
+            'shelf_duration' => ['all', 'newest', 'oldest'],
+        ];
+
+        $filters = [];
+
+        foreach ($allowedValues as $key => $allowed) {
+            $value = $request->query($key);
+            $filters[$key] = is_string($value) && in_array($value, $allowed, true)
+                ? $value
+                : 'all';
+        }
+
+        return $filters;
+    }
+
+    private function inventoryFilterQuery(Request $request): array
+    {
+        return array_filter(
+            $this->inventoryFilters($request),
+            static fn (string $value): bool => $value !== 'all',
+        );
+    }
+
+    private function sortSlots(array &$slots): void
+    {
+        $statusPriority = [
+            StockStatus::Habis->value => 0,
+            StockStatus::Rendah->value => 1,
+            StockStatus::Aman->value => 2,
+        ];
+
+        usort($slots, function (array $left, array $right) use ($statusPriority): int {
+            $statusOrder = ($statusPriority[$left['status']->value] ?? 3)
+                <=> ($statusPriority[$right['status']->value] ?? 3);
+            if ($statusOrder !== 0) {
+                return $statusOrder;
+            }
+
+            $stockOrder = $left['stock'] <=> $right['stock'];
+            if ($stockOrder !== 0) {
+                return $stockOrder;
+            }
+
+            preg_match('/\d+/', $left['slot'], $leftMatch);
+            preg_match('/\d+/', $right['slot'], $rightMatch);
+
+            return ((int) ($leftMatch[0] ?? 0) <=> (int) ($rightMatch[0] ?? 0))
+                ?: strcmp($left['slot'], $right['slot']);
+        });
+    }
+
+    private function sortShelfLifeRows(array &$rows, array $filters): void
+    {
+        $stockDirection = match ($filters['shelf_stock']) {
+            'ascending' => 1,
+            'descending' => -1,
+            default => 0,
+        };
+        $durationDirection = match ($filters['shelf_duration']) {
+            'newest' => -1,
+            'oldest' => 1,
+            default => 0,
+        };
+
+        if ($stockDirection === 0 && $durationDirection === 0) {
+            return;
+        }
+
+        usort($rows, function (array $left, array $right) use ($stockDirection, $durationDirection): int {
+            if ($stockDirection !== 0) {
+                $stockOrder = ($left['stock'] <=> $right['stock']) * $stockDirection;
+                if ($stockOrder !== 0) {
+                    return $stockOrder;
+                }
+            }
+
+            if ($durationDirection !== 0) {
+                $leftTimestamp = $left['duration_timestamp'];
+                $rightTimestamp = $right['duration_timestamp'];
+                $leftMissing = ! is_int($leftTimestamp) || $leftTimestamp <= 0;
+                $rightMissing = ! is_int($rightTimestamp) || $rightTimestamp <= 0;
+
+                if ($leftMissing !== $rightMissing) {
+                    return $leftMissing ? 1 : -1;
+                }
+
+                return (($leftTimestamp ?? 0) <=> ($rightTimestamp ?? 0)) * $durationDirection;
+            }
+
+            return 0;
+        });
     }
 
     private function stockStatus(int $stock, int $minimumStock): StockStatus
