@@ -217,14 +217,13 @@ if (root) {
             transactionTableBody.replaceChildren();
 
             if (transactions.length === 0) {
-                renderEmpty(transactionTableBody, 5, 'Data tidak ada/belum tersedia.');
+                renderEmpty(transactionTableBody, 4, 'Data tidak ada/belum tersedia.');
             } else {
                 transactions.forEach((transaction) => {
                     transactionTableBody.append(makeRow([
                         transaction.time ?? '-',
                         transaction.product ?? '-',
                         transaction.unit_price ?? '-',
-                        transaction.qty ?? '-',
                         transaction.amount ?? '-',
                     ], true, transaction.is_simulated === true));
                 });

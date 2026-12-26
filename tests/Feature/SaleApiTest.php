@@ -364,6 +364,8 @@ class SaleApiTest extends TestCase
             ->assertOk()
             ->assertSee('Mie API')
             ->assertSee('Rp19.000')
+            ->assertSee('HARGA SATUAN')
+            ->assertDontSee('JUMLAH', false)
             ->assertSee('data-chart-type="bar"', false)
             ->assertDontSee('Mie Tarempa');
 

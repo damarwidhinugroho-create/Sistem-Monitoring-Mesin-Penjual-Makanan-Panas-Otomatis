@@ -762,9 +762,81 @@ class OperatorPanelTest extends TestCase
             ->assertSee('value="ascending"', false)
             ->assertSee('value="descending"', false)
             ->assertSee('data-shelf-duration-sort', false)
-            ->assertSee('data-slot-stock-sort', false)
+            ->assertSee('data-slot-status-filter', false)
             ->assertSee('data-slot-stock-quantity=', false)
             ->assertSee('data-duration-timestamp=', false);
+    }
+
+    public function test_inventory_filters_are_restored_from_the_url_and_invalid_values_use_defaults(): void
+    {
+        $this->fakeInventoryApi();
+        $this->post('/login', [
+            'username' => 'Budi',
+            'password' => 'budi123',
+        ]);
+
+        $response = $this->get('/inventory?slot_status=habis&shelf_stock=ascending&shelf_duration=oldest');
+        $response->assertOk()
+            ->assertSee('value="habis" selected', false)
+            ->assertSee('value="ascending" selected', false)
+            ->assertSee('value="oldest" selected', false)
+            ->assertSeeInOrder([
+                'Luti Gendang Abon',
+                'Mie Tarempa Original',
+                'Luti Gendang Cokelat',
+                'Mie Sagu',
+            ]);
+        $this->assertSame(
+            1,
+            preg_match('/<article class="slot-card"[^>]*data-slot-code="A2"[^>]*\shidden\s*>/', $response->getContent()),
+        );
+
+        $this->get('/inventory?slot_status=invalid&shelf_stock=invalid&shelf_duration=invalid')
+            ->assertOk()
+            ->assertSee('value="all" selected', false);
+    }
+
+    public function test_restock_redirect_preserves_inventory_filter_query_parameters(): void
+    {
+        config([
+            'app.api_vending_url' => 'https://vending.example.test/api/inventory',
+            'app.api_vending_email' => null,
+            'app.api_vending_password' => null,
+        ]);
+        Http::fake([
+            '*' => Http::response([
+                'data' => [[
+                    'machine_id' => ApiController::MACHINE_ID,
+                    'slot_code' => 'A1',
+                    'status' => 'ONLINE',
+                    'quantity' => 4,
+                    'maximum_stock' => 10,
+                    'product' => ['name' => 'Mie Tarempa Original', 'price' => '25000.00'],
+                ]],
+            ], 200),
+        ]);
+        $this->post('/login', [
+            'username' => 'Budi',
+            'password' => 'budi123',
+        ]);
+
+        $this->post('/inventory/slots/A1/restock?slot_status=habis&shelf_stock=ascending&shelf_duration=oldest')
+            ->assertRedirect('/inventory?slot_status=habis&shelf_stock=ascending&shelf_duration=oldest');
+    }
+
+    public function test_inventory_slots_default_to_status_stock_and_slot_priority(): void
+    {
+        $this->fakeInventoryApi();
+        $this->post('/login', [
+            'username' => 'Budi',
+            'password' => 'budi123',
+        ]);
+        $this->patch('/inventory/slots/A1', ['stock' => 0])->assertRedirect('/inventory');
+
+        $response = $this->get('/inventory')->assertOk();
+        preg_match_all('/<article class="slot-card"[^>]*aria-label="Slot ([^:]+):/', $response->getContent(), $matches);
+
+        $this->assertSame(['A1', 'A2', 'A4', 'A3'], array_slice($matches[1], 0, 4));
     }
 
     public function test_inventory_summary_uses_current_empty_slot_count_and_does_not_invent_expiry_data(): void
