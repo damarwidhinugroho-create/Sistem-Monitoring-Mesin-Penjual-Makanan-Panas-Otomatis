@@ -188,7 +188,7 @@
             <x-tabel-data class="sim-order__table" :headers="['WAKTU', 'KODE ORDER', 'SLOT / PRODUK', 'JUMLAH', 'METODE', 'TOTAL', 'STATUS']">
                 @forelse ($simulationOrders as $order)
                     @php
-                        $item = $order->items->first();
+                        $item = $order->item;
                         $payment = $order->payments->first();
                         $rawCreatedAt = $order->getRawOriginal('created_at');
                         $createdLabel = $rawCreatedAt

@@ -169,40 +169,17 @@ if (root) {
             const chart = Chart.getChart(chartCanvas);
 
             if (chart) {
-                const config = chart.config._config;
-                const dataset = {
-                    ...config.data.datasets[0],
-                    data: chartData.values,
-                };
                 const maxValue = chartData.values.reduce(
                     (maximum, value) => Math.max(maximum, Number(value) || 0),
                     0,
                 );
-                const options = {
-                    ...config.options,
-                    scales: {
-                        ...config.options.scales,
-                        y: {
-                            ...config.options.scales.y,
-                            ticks: {
-                                ...config.options.scales.y.ticks,
-                                stepSize: maxValue <= 1 ? 1 : undefined,
-                            },
-                        },
-                    },
-                };
 
                 chartCanvas.dataset.chartLabels = JSON.stringify(chartData.labels);
                 chartCanvas.dataset.chartValues = JSON.stringify(chartData.values);
-                chart.destroy();
-                new Chart(chartCanvas, {
-                    type: config.type,
-                    data: {
-                        labels: chartData.labels,
-                        datasets: [dataset],
-                    },
-                    options,
-                });
+                chart.data.labels = [...chartData.labels];
+                chart.data.datasets[0].data = [...chartData.values];
+                chart.options.scales.y.ticks.stepSize = maxValue <= 1 ? 1 : undefined;
+                chart.update();
             }
         }
 
@@ -240,14 +217,13 @@ if (root) {
             transactionTableBody.replaceChildren();
 
             if (transactions.length === 0) {
-                renderEmpty(transactionTableBody, 5, 'Data tidak ada/belum tersedia.');
+                renderEmpty(transactionTableBody, 4, 'Data tidak ada/belum tersedia.');
             } else {
                 transactions.forEach((transaction) => {
                     transactionTableBody.append(makeRow([
                         transaction.time ?? '-',
                         transaction.product ?? '-',
                         transaction.unit_price ?? '-',
-                        transaction.qty ?? '-',
                         transaction.amount ?? '-',
                     ], true, transaction.is_simulated === true));
                 });
@@ -278,6 +254,9 @@ if (root) {
         }
 
         event.preventDefault();
+        if (button.getAttribute('aria-current') === 'page') {
+            return;
+        }
         renderPeriod(button.dataset.salesPeriod);
     });
 }

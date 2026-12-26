@@ -9,52 +9,12 @@ const prefetchedUrls = new Set();
 const transitionDestinationKey = 'saji:page-transition-destination';
 const loadingScreen = document.querySelector('[data-page-loading]');
 const pageContent = document.querySelector('.operator-content');
-const enterGate = document.querySelector('[data-page-enter-gate]');
 const motionStyles = getComputedStyle(document.documentElement);
 const toSeconds = (token, fallback) => (Number.parseFloat(motionStyles.getPropertyValue(token)) || fallback) / 1000;
 const pageDuration = toSeconds('--motion-page-duration', 250);
 const dropdownDuration = toSeconds('--motion-dropdown-duration', 200);
 const motionRise = Number.parseFloat(motionStyles.getPropertyValue('--motion-rise')) || 4;
 const minimumLoadingDuration = Number.parseFloat(motionStyles.getPropertyValue('--motion-loading-min-duration')) || 180;
-let uiReady = false;
-let pageShowHandled = false;
-let gateReleaseStarted = false;
-let gateSafetyTimer = null;
-
-const releaseEnterGate = () => {
-    if (!enterGate || gateReleaseStarted) {
-        return;
-    }
-
-    gateReleaseStarted = true;
-    if (gateSafetyTimer !== null) {
-        window.clearTimeout(gateSafetyTimer);
-        gateSafetyTimer = null;
-    }
-    enterGate.classList.add('is-releasing');
-    window.setTimeout(() => {
-        enterGate.removeAttribute('data-page-enter-gate');
-        enterGate.classList.remove('is-releasing');
-    }, 160);
-};
-
-const releaseEnterGateWhenReady = () => {
-    if (!uiReady || !pageShowHandled) {
-        return;
-    }
-
-    window.requestAnimationFrame(() => {
-        window.requestAnimationFrame(releaseEnterGate);
-    });
-};
-
-window.addEventListener('operator:ui-ready', () => {
-    uiReady = true;
-    releaseEnterGateWhenReady();
-}, { once: true });
-
-gateSafetyTimer = window.setTimeout(releaseEnterGate, 1200);
-
 function getMotionTargets() {
     const children = Array.from(pageContent.children).filter((child) => child !== loadingScreen);
     return children.length ? children : [pageContent];
@@ -246,8 +206,6 @@ function handlePageShow() {
     pageContent.removeAttribute('aria-busy');
     document.documentElement.classList.remove('page-scroll-locked');
     window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
-    pageShowHandled = true;
-    releaseEnterGateWhenReady();
 }
 
 window.addEventListener('pageshow', handlePageShow);

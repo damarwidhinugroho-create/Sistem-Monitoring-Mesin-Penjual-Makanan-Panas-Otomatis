@@ -15,7 +15,7 @@ class ApiController extends Controller
 {
     public const MACHINE_ID = 3;
 
-    private const API_TIMEOUT_SECONDS = 6;
+    private const API_TIMEOUT_SECONDS = 10;
 
     private const CACHE_FRESH_SECONDS = 60;
 

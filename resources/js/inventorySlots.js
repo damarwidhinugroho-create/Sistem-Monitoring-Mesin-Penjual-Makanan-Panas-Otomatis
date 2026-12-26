@@ -4,37 +4,106 @@ const slotGrid = document.querySelector('.inventory__slot-grid');
 
 if (slotGrid) {
     const cards = Array.from(slotGrid.querySelectorAll('[data-slot-card]'));
+    const stockFilter = document.querySelector('[data-slot-status-filter]');
+    const emptyMessage = slotGrid.querySelector('[data-slot-filter-empty]');
+    const queryKeys = ['slot_status', 'shelf_stock', 'shelf_duration'];
+    const updateFilterUrl = () => {
+        const url = new URL(window.location.href);
+
+        queryKeys.forEach((key) => {
+            const value = key === 'slot_status'
+                ? stockFilter?.value ?? 'all'
+                : url.searchParams.get(key) ?? 'all';
+            if (value === 'all') {
+                url.searchParams.delete(key);
+            } else {
+                url.searchParams.set(key, value);
+            }
+        });
+
+        window.history.replaceState({}, '', url);
+    };
+    const sortedCards = () => {
+        const rank = { habis: 0, rendah: 1, aman: 2 };
+
+        return cards
+            .filter((card) => stockFilter?.value === 'all' || card.dataset.slotStatus === stockFilter?.value)
+            .sort((left, right) => (
+                (rank[left.dataset.slotStatus] ?? 3) - (rank[right.dataset.slotStatus] ?? 3)
+                || Number(left.dataset.slotStockQuantity) - Number(right.dataset.slotStockQuantity)
+                || (Number(left.dataset.slotCode.match(/\d+/)?.[0]) || 0)
+                    - (Number(right.dataset.slotCode.match(/\d+/)?.[0]) || 0)
+            ));
+    };
+    const initialCards = sortedCards();
     const slotPagination = paginateList({
         items: cards,
+        initialItems: initialCards,
         controls: document.querySelector('[data-slot-controls]'),
         count: document.querySelector('[data-slot-count]'),
         pagination: document.querySelector('[data-slot-pagination]'),
         viewAllButton: document.querySelector('[data-slot-view-all]'),
         itemLabel: 'slot',
     });
-    const stockSort = document.querySelector('[data-slot-stock-sort]');
-    const emptyMessage = slotGrid.querySelector('[data-slot-filter-empty]');
+    slotGrid.append(...initialCards);
 
-    if (stockSort && slotPagination) {
-        const applyStockSort = () => {
-            const sortedCards = [...cards];
-            const direction = stockSort.value === 'ascending' ? 1 : stockSort.value === 'descending' ? -1 : 0;
+    const applyStockFilter = () => {
+        const filteredCards = sortedCards();
 
-            if (direction) {
-                sortedCards.sort((left, right) => (
-                    (Number(left.dataset.slotStockQuantity) - Number(right.dataset.slotStockQuantity)) * direction
-                ));
-            }
+        slotGrid.append(...filteredCards);
+        slotPagination?.setItems(filteredCards);
+        if (emptyMessage) {
+            emptyMessage.hidden = filteredCards.length !== 0 || cards.length === 0;
+        }
+        updateFilterUrl();
+    };
 
-            slotGrid.append(...sortedCards);
-            slotPagination.setItems(sortedCards);
-            if (emptyMessage) {
-                emptyMessage.hidden = sortedCards.length !== 0 || cards.length === 0;
-            }
-        };
-
-        stockSort.addEventListener('change', applyStockSort);
+    if (emptyMessage) {
+        emptyMessage.hidden = initialCards.length !== 0 || cards.length === 0;
     }
+
+    stockFilter?.addEventListener('change', applyStockFilter);
+    updateFilterUrl();
+
+    const syncRestockQuery = (action) => {
+        const url = new URL(action, window.location.href);
+        const currentUrl = new URL(window.location.href);
+
+        queryKeys.forEach((key) => {
+            const value = currentUrl.searchParams.get(key);
+            if (value) {
+                url.searchParams.set(key, value);
+            } else {
+                url.searchParams.delete(key);
+            }
+        });
+
+        return url.toString();
+    };
+
+    document.querySelectorAll('[data-open-slot]').forEach((button) => {
+        button.addEventListener('click', () => {
+            const form = document.querySelector('[data-restock-confirm-form]');
+            if (form && button.dataset.restockUrl) {
+                form.dataset.restockUrl = syncRestockQuery(button.dataset.restockUrl);
+            }
+        });
+    });
+
+    const restockForm = document.querySelector('[data-restock-confirm-form]');
+    restockForm?.addEventListener('submit', () => {
+        if (restockForm.dataset.restockUrl) {
+            restockForm.action = restockForm.dataset.restockUrl;
+        }
+    });
+
+    const restockButton = document.querySelector('[data-open-restock-confirm]');
+    restockButton?.addEventListener('click', () => {
+        const form = document.querySelector('[data-restock-confirm-form]');
+        if (form?.dataset.restockUrl) {
+            form.action = form.dataset.restockUrl;
+        }
+    });
 }
 
 const slotDialog = document.querySelector('[data-slot-dialog]');

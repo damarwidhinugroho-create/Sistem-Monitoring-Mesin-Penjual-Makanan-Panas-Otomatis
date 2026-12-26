@@ -112,9 +112,6 @@ document.querySelectorAll('canvas[data-chart-type]').forEach((canvas) => {
                     duration: 450,
                     easing: 'easeOutQuart',
                 },
-            hover: {
-                animationDuration: 0,
-            },
             plugins: {
                 legend: { display: false },
                 tooltip: {
@@ -396,7 +393,7 @@ document.querySelectorAll('[data-dashboard-chart-period]').forEach((select) => {
         return null;
     };
 
-    const applySeries = (chart, mode, labels, values, totalText, useImmediate = false) => {
+    const applySeries = (chart, mode, labels, values, totalText) => {
         const panel = select.closest('.dashboard__panel');
         const summaryLabel = panel?.querySelector('[data-dashboard-sales-label]');
         const summaryTotal = panel?.querySelector('[data-dashboard-sales-total]');
@@ -411,7 +408,6 @@ document.querySelectorAll('[data-dashboard-chart-period]').forEach((select) => {
         const nextMaxValue = safeValues.reduce((maximum, value) => Math.max(maximum, value), 0);
 
         try {
-            chart.stop();
             chart.data.labels = safeLabels;
             chart.data.datasets[0].data = safeValues;
             chart.data.datasets[0].backgroundColor = getBarBackground(
@@ -429,11 +425,9 @@ document.querySelectorAll('[data-dashboard-chart-period]').forEach((select) => {
                 }
             }
 
-            chart.update(reduceMotion || useImmediate ? 'none' : undefined);
+            chart.update(reduceMotion ? 'none' : undefined);
         } catch (error) {
-            console.error('Gagal memperbarui instance grafik pendapatan; mereset chart.', error);
-            chart.destroy();
-            charts.delete(canvas.id);
+            console.error('Gagal memperbarui grafik pendapatan.', error);
         }
 
         if (summaryLabel && selectedOption?.dataset.summaryLabel) {
@@ -520,7 +514,7 @@ document.querySelectorAll('[data-dashboard-chart-period]').forEach((select) => {
             if (select.value === mode) {
                 const activeSeries = mode === 'day' ? sales.day : sales.hour;
                 const activeTotal = mode === 'day' ? dayTotal : hourTotal;
-                applySeries(chart, mode, activeSeries.labels, activeSeries.values, activeTotal, true);
+                applySeries(chart, mode, activeSeries.labels, activeSeries.values, activeTotal);
             }
         } catch (error) {
             if (!(error instanceof DOMException && error.name === 'AbortError')) {

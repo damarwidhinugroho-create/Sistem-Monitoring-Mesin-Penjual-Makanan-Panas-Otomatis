@@ -2,8 +2,11 @@
 
 namespace Tests\Feature;
 
+use App\Http\Controllers\ApiController;
+use App\Models\Alert;
 use App\Models\AlertHistory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
 class AlertNotificationTest extends TestCase
@@ -50,5 +53,42 @@ class AlertNotificationTest extends TestCase
     public function test_alert_notification_feed_requires_operator_authentication(): void
     {
         $this->getJson('/alerts/notifications')->assertUnauthorized();
+    }
+
+    public function test_alert_notification_feed_baselines_and_returns_new_system_alerts(): void
+    {
+        config(['app.api_vending_url' => 'https://vending.example.test/api/inventory']);
+        Http::fake(['*' => Http::response(['data' => []], 200)]);
+
+        $this->post('/login', [
+            'username' => 'Budi',
+            'password' => 'budi123',
+        ]);
+
+        $baseline = $this->getJson('/alerts/notifications')->assertOk()
+            ->assertJsonPath('system_alerts', []);
+        $baselineAt = $baseline->json('latest_system_at');
+        $baselineId = $baseline->json('latest_system_id');
+
+        Alert::query()->create([
+            'machine_id' => ApiController::MACHINE_ID,
+            'slot_code' => 'A99',
+            'type' => Alert::TYPE_LOW_STOCK,
+            'priority' => Alert::PRIORITY_WARNING,
+            'status' => Alert::STATUS_UNRESOLVED,
+            'detail' => 'Produk pada slot A99 tersisa sedikit.',
+            'fingerprint' => 'test:notification:new-system-alert',
+            'triggered_at' => \Illuminate\Support\Carbon::parse($baselineAt)->addSecond(),
+        ]);
+
+        $this->getJson('/alerts/notifications?'.http_build_query([
+            'after_system_at' => $baselineAt,
+            'after_system_id' => $baselineId,
+        ]))
+            ->assertOk()
+            ->assertJsonPath('system_alerts.0.source', 'system')
+            ->assertJsonPath('system_alerts.0.title', 'Peringatan')
+            ->assertJsonPath('system_alerts.0.type', 'Low Stock')
+            ->assertJsonPath('system_alerts.0.message', 'Produk pada slot A99 tersisa sedikit.');
     }
 }

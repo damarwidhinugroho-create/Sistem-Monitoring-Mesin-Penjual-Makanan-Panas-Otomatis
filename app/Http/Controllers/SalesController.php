@@ -42,7 +42,7 @@ class SalesController extends Controller
     public function simulationPage(ApiController $api): View
     {
         $simulationOrders = Order::query()
-            ->with(['items', 'payments'])
+            ->with(['item', 'payments'])
             ->where('is_simulated', true)
             ->latest('id')
             ->limit(15)
@@ -61,6 +61,16 @@ class SalesController extends Controller
             'slot_code' => ['required', 'string', 'max:20'],
             'qty' => ['required', 'integer', 'min:1'],
             'payment_method' => ['required', 'string', Rule::in(['cash', 'qris', 'card'])],
+            'items' => ['prohibited'],
+            'order_items' => ['prohibited'],
+            'products' => ['prohibited'],
+            'product_ids' => ['prohibited'],
+        ], [
+            'slot_code.string' => 'Satu order hanya boleh berisi satu produk.',
+            'items.prohibited' => 'Satu order hanya boleh berisi satu produk.',
+            'order_items.prohibited' => 'Satu order hanya boleh berisi satu produk.',
+            'products.prohibited' => 'Satu order hanya boleh berisi satu produk.',
+            'product_ids.prohibited' => 'Satu order hanya boleh berisi satu produk.',
         ]);
 
         $slotCode = (string) $attributes['slot_code'];

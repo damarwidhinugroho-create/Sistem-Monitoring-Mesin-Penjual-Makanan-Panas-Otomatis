@@ -1,6 +1,15 @@
-export function paginateList({ items, controls, count, pagination, viewAllButton, itemLabel, pageSize = 6 }) {
+export function paginateList({
+    items,
+    initialItems = items,
+    controls,
+    count,
+    pagination,
+    viewAllButton,
+    itemLabel,
+    pageSize = 6,
+}) {
     const hasControls = Boolean(controls && count && pagination);
-    let visibleItems = items;
+    let visibleItems = initialItems;
     let currentPage = 1;
     let showAll = false;
 

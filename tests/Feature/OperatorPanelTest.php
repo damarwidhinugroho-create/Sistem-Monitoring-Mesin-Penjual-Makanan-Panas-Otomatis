@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Enums\StockStatus;
 use App\Http\Controllers\ApiController;
+use App\Models\Alert;
 use App\Models\TemperatureLog;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
@@ -27,7 +28,54 @@ class OperatorPanelTest extends TestCase
 
         $response->assertRedirect('/dashboard');
         $this->assertSame('1', auth('operator')->id());
-        $this->get('/dashboard')->assertOk()->assertSee('Dashboard');
+        $this->get('/dashboard')
+            ->assertOk()
+            ->assertSee('Dashboard')
+            ->assertSee('<div class="dashboard__filter">', false)
+            ->assertDontSee('<label class="dashboard__filter">', false);
+    }
+
+    public function test_dashboard_groups_critical_alerts_when_three_are_unresolved(): void
+    {
+        $this->fakeInventoryApi();
+        $this->post('/login', [
+            'username' => 'Budi',
+            'password' => 'budi123',
+        ]);
+
+        foreach (['A01', 'A02'] as $slotCode) {
+            Alert::create([
+                'machine_id' => ApiController::MACHINE_ID,
+                'slot_code' => $slotCode,
+                'type' => Alert::TYPE_OUT_OF_STOCK,
+                'priority' => Alert::PRIORITY_CRITICAL,
+                'status' => Alert::STATUS_UNRESOLVED,
+                'detail' => "Stok habis pada Slot {$slotCode}.",
+                'fingerprint' => "test:out-of-stock:{$slotCode}",
+                'triggered_at' => now(),
+            ]);
+        }
+
+        $twoAlertResponse = $this->get('/dashboard')->assertOk();
+        $this->assertSame(2, substr_count($twoAlertResponse->getContent(), 'class="critical-alert-banner"'));
+        $twoAlertResponse->assertSee('Slot A01, segera lakukan restok!', false)
+            ->assertSee('Slot A02, segera lakukan restok!', false);
+
+        Alert::create([
+            'machine_id' => ApiController::MACHINE_ID,
+            'slot_code' => 'A03',
+            'type' => Alert::TYPE_OUT_OF_STOCK,
+            'priority' => Alert::PRIORITY_CRITICAL,
+            'status' => Alert::STATUS_UNRESOLVED,
+            'detail' => 'Stok habis pada Slot A03.',
+            'fingerprint' => 'test:out-of-stock:A03',
+            'triggered_at' => now(),
+        ]);
+
+        $threeAlertResponse = $this->get('/dashboard')->assertOk()
+            ->assertSee('Ada 3 alert critical yang belum terselesaikan.', false)
+            ->assertSee('Segera lakukan pemeriksaan dan tindakan pencegahan.', false);
+        $this->assertSame(1, substr_count($threeAlertResponse->getContent(), 'class="critical-alert-banner"'));
     }
 
     public function test_ajax_operator_login_returns_a_destination_without_redirecting_to_dashboard(): void
@@ -84,7 +132,9 @@ class OperatorPanelTest extends TestCase
         $this->get('/dashboard')
             ->assertOk()
             ->assertSee('data-page-loading', false)
+            ->assertSee('<div class="page-loading" data-page-loading aria-hidden="false">', false)
             ->assertSee('skeleton skeleton--card', false)
+            ->assertDontSee('data-page-enter-gate', false)
             ->assertDontSee('data-initial-page-loader', false)
             ->assertDontSee('data-theme-choice', false);
 
@@ -712,9 +762,81 @@ class OperatorPanelTest extends TestCase
             ->assertSee('value="ascending"', false)
             ->assertSee('value="descending"', false)
             ->assertSee('data-shelf-duration-sort', false)
-            ->assertSee('data-slot-stock-sort', false)
+            ->assertSee('data-slot-status-filter', false)
             ->assertSee('data-slot-stock-quantity=', false)
             ->assertSee('data-duration-timestamp=', false);
+    }
+
+    public function test_inventory_filters_are_restored_from_the_url_and_invalid_values_use_defaults(): void
+    {
+        $this->fakeInventoryApi();
+        $this->post('/login', [
+            'username' => 'Budi',
+            'password' => 'budi123',
+        ]);
+
+        $response = $this->get('/inventory?slot_status=habis&shelf_stock=ascending&shelf_duration=oldest');
+        $response->assertOk()
+            ->assertSee('value="habis" selected', false)
+            ->assertSee('value="ascending" selected', false)
+            ->assertSee('value="oldest" selected', false)
+            ->assertSeeInOrder([
+                'Luti Gendang Abon',
+                'Mie Tarempa Original',
+                'Luti Gendang Cokelat',
+                'Mie Sagu',
+            ]);
+        $this->assertSame(
+            1,
+            preg_match('/<article class="slot-card"[^>]*data-slot-code="A2"[^>]*\shidden\s*>/', $response->getContent()),
+        );
+
+        $this->get('/inventory?slot_status=invalid&shelf_stock=invalid&shelf_duration=invalid')
+            ->assertOk()
+            ->assertSee('value="all" selected', false);
+    }
+
+    public function test_restock_redirect_preserves_inventory_filter_query_parameters(): void
+    {
+        config([
+            'app.api_vending_url' => 'https://vending.example.test/api/inventory',
+            'app.api_vending_email' => null,
+            'app.api_vending_password' => null,
+        ]);
+        Http::fake([
+            '*' => Http::response([
+                'data' => [[
+                    'machine_id' => ApiController::MACHINE_ID,
+                    'slot_code' => 'A1',
+                    'status' => 'ONLINE',
+                    'quantity' => 4,
+                    'maximum_stock' => 10,
+                    'product' => ['name' => 'Mie Tarempa Original', 'price' => '25000.00'],
+                ]],
+            ], 200),
+        ]);
+        $this->post('/login', [
+            'username' => 'Budi',
+            'password' => 'budi123',
+        ]);
+
+        $this->post('/inventory/slots/A1/restock?slot_status=habis&shelf_stock=ascending&shelf_duration=oldest')
+            ->assertRedirect('/inventory?slot_status=habis&shelf_stock=ascending&shelf_duration=oldest');
+    }
+
+    public function test_inventory_slots_default_to_status_stock_and_slot_priority(): void
+    {
+        $this->fakeInventoryApi();
+        $this->post('/login', [
+            'username' => 'Budi',
+            'password' => 'budi123',
+        ]);
+        $this->patch('/inventory/slots/A1', ['stock' => 0])->assertRedirect('/inventory');
+
+        $response = $this->get('/inventory')->assertOk();
+        preg_match_all('/<article class="slot-card"[^>]*aria-label="Slot ([^:]+):/', $response->getContent(), $matches);
+
+        $this->assertSame(['A1', 'A2', 'A4', 'A3'], array_slice($matches[1], 0, 4));
     }
 
     public function test_inventory_summary_uses_current_empty_slot_count_and_does_not_invent_expiry_data(): void
