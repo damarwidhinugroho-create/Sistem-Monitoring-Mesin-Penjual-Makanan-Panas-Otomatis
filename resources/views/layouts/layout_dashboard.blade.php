@@ -1,9 +1,11 @@
 <!DOCTYPE html>
-<html lang="id">
+<html lang="id" class="light">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light only">
     <meta name="csrf-token" content="{{ csrf_token() }}">
+    <script>document.documentElement.classList.remove('dark');document.documentElement.style.colorScheme='light only';</script>
     <title>@yield('title', 'Dashboard Operator')</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>

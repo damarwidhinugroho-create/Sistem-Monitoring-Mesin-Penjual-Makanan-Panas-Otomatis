@@ -23,18 +23,30 @@ if (slotGrid) {
 
         window.history.replaceState({}, '', url);
     };
-    const sortedCards = () => {
-        const rank = { habis: 0, rendah: 1, aman: 2 };
+    const compareSlotCode = (leftCode, rightCode) => {
+        const left = String(leftCode ?? '').trim().toUpperCase();
+        const right = String(rightCode ?? '').trim().toUpperCase();
+        const leftParts = left.match(/^([A-Z]+)(\d+)$/);
+        const rightParts = right.match(/^([A-Z]+)(\d+)$/);
 
-        return cards
-            .filter((card) => stockFilter?.value === 'all' || card.dataset.slotStatus === stockFilter?.value)
-            .sort((left, right) => (
-                (rank[left.dataset.slotStatus] ?? 3) - (rank[right.dataset.slotStatus] ?? 3)
-                || Number(left.dataset.slotStockQuantity) - Number(right.dataset.slotStockQuantity)
-                || (Number(left.dataset.slotCode.match(/\d+/)?.[0]) || 0)
-                    - (Number(right.dataset.slotCode.match(/\d+/)?.[0]) || 0)
-            ));
+        if (leftParts && rightParts) {
+            const prefixOrder = leftParts[1].localeCompare(rightParts[1]);
+            if (prefixOrder !== 0) {
+                return prefixOrder;
+            }
+            return (Number(leftParts[2]) - Number(rightParts[2]))
+                || left.localeCompare(right, undefined, { numeric: true });
+        }
+
+        return left.localeCompare(right, undefined, { numeric: true });
     };
+
+    const sortedCards = () => cards
+        .filter((card) => !stockFilter || stockFilter.value === 'all' || card.dataset.slotStatus === stockFilter.value)
+        .sort((left, right) => compareSlotCode(
+            left.dataset.slotCode || left.dataset.openSlot,
+            right.dataset.slotCode || right.dataset.openSlot,
+        ));
     const initialCards = sortedCards();
     const slotPagination = paginateList({
         items: cards,

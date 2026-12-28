@@ -27,24 +27,33 @@ class Order extends Model
         ];
     }
 
+    public function items(): HasMany
+    {
+        return $this->hasMany(OrderItem::class, 'order_id');
+    }
+
     public function item(): HasOne
     {
-        return $this->hasOne(OrderItem::class);
+        return $this->hasOne(OrderItem::class, 'order_id');
     }
 
     public function payments(): HasMany
     {
-        return $this->hasMany(Payment::class);
+        return $this->hasMany(Payment::class, 'order_id');
     }
 
     public function dispenseConfirmations(): HasMany
     {
-        return $this->hasMany(DispenseConfirmation::class);
+        return $this->hasMany(DispenseConfirmation::class, 'order_id');
     }
 
     public function toSalesOrder(): array
     {
-        $item = $this->item;
+        $items = $this->relationLoaded('items')
+            ? $this->items
+            : ($this->relationLoaded('item') && $this->item !== null
+                ? collect([$this->item])
+                : $this->items()->get());
 
         return [
             'id' => $this->id,
@@ -58,18 +67,19 @@ class Order extends Model
             )->timezone('Asia/Jakarta')->toIso8601String(),
             'is_simulated' => $this->is_simulated,
             'source' => $this->source,
-            'order_items' => $item === null ? [] : [[
+            'order_items' => $items->map(fn (OrderItem $item): array => [
                 'product_id' => $item->product_id,
                 'product_name' => $item->product_name,
                 'slot_id' => $item->slot_id,
                 'qty' => $item->qty,
                 'unit_price' => $item->unit_price,
                 'subtotal' => $item->subtotal,
-            ]],
+            ])->all(),
             'payments' => $this->payments->map(fn (Payment $payment): array => [
                 'payment_method' => $payment->payment_method,
                 'amount' => $payment->amount,
                 'status' => $payment->status,
+                'idempotency_key' => $payment->idempotency_key,
                 'created_at' => Carbon::parse(
                     $payment->getRawOriginal('created_at'),
                     (string) config('app.timezone', 'UTC'),

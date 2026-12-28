@@ -1,6 +1,9 @@
 import { paginateList } from './utils/paginateList';
 
 document.querySelectorAll('[data-paginated-list]').forEach((list) => {
+    if (list.classList.contains('sales__products') || list.classList.contains('sales__transactions')) {
+        return;
+    }
     const rows = Array.from(list.querySelectorAll('[data-pagination-row]'));
     const configuredPageSize = Number(list.dataset.pageSize);
     const listPagination = paginateList({
@@ -45,6 +48,24 @@ document.querySelectorAll('[data-paginated-list]').forEach((list) => {
         const stockDirection = stockSort.value === 'ascending' ? 1 : stockSort.value === 'descending' ? -1 : 0;
         const durationDirection = durationSort.value === 'newest' ? -1 : durationSort.value === 'oldest' ? 1 : 0;
 
+        const compareSlotCode = (leftCode, rightCode) => {
+            const left = String(leftCode ?? '').trim().toUpperCase();
+            const right = String(rightCode ?? '').trim().toUpperCase();
+            const leftParts = left.match(/^([A-Z]+)(\d+)$/);
+            const rightParts = right.match(/^([A-Z]+)(\d+)$/);
+
+            if (leftParts && rightParts) {
+                const prefixOrder = leftParts[1].localeCompare(rightParts[1]);
+                if (prefixOrder !== 0) {
+                    return prefixOrder;
+                }
+                return (Number(leftParts[2]) - Number(rightParts[2]))
+                    || left.localeCompare(right, undefined, { numeric: true });
+            }
+
+            return left.localeCompare(right, undefined, { numeric: true });
+        };
+
         if (stockDirection || durationDirection) {
             filteredRows.sort((left, right) => {
                 if (stockDirection) {
@@ -69,6 +90,8 @@ document.querySelectorAll('[data-paginated-list]').forEach((list) => {
 
                 return 0;
             });
+        } else {
+            filteredRows.sort((left, right) => compareSlotCode(left.dataset.slotCode, right.dataset.slotCode));
         }
 
         tableBody?.append(...filteredRows);

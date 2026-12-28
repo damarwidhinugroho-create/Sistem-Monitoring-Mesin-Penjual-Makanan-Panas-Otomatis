@@ -6,11 +6,28 @@
 @section('page-subtitle', 'Manajemen stok produk VM')
 
 @section('content')
+    @php
+        $inventoryState = $inventoryState ?? ($machineStatus->value === 'offline' ? 'offline' : 'ok');
+    @endphp
+    @if ($inventoryState === 'offline' || $inventoryState === 'error')
+        <div class="inventory__fallback-banner {{ $inventoryState === 'error' ? 'inventory__fallback-banner--error' : '' }}"
+            data-inventory-fallback-banner role="status">
+            <span>
+                @if ($inventoryState === 'error')
+                    {{ $inventoryError ?? 'Gagal memuat data segar dari API inventory.' }}
+                @else
+                    Mesin otomatis berstatus <strong>OFFLINE</strong> karena tidak ada sinyal/pesan MQTT selama 60 detik.
+                    Menampilkan data stok/slot terakhir.
+                @endif
+            </span>
+        </div>
+    @endif
 
     {{-- kartu ringkas --}}
     <section class="stat-grid inventory__stats" aria-label="Ringkasan stok">
         @foreach ($inventory['summary'] as $item)
-            <x-kartu-ringkasan :label="$item['label']" :value="(string) $item['value']" :detail="$item['detail']" :icon="false" />
+            <x-kartu-ringkasan :label="$item['label']" :value="(string) $item['value']" :detail="$item['detail']"
+                :icon="false" />
         @endforeach
     </section>
 
@@ -31,9 +48,12 @@
                                 <div class="inventory__column-filter">
                                     <span>STOK</span>
                                     <select aria-label="Urutkan jumlah stok" data-shelf-stock-filter>
-                                        <option value="all" @selected($inventory['filters']['shelf_stock'] === 'all')>Semua</option>
-                                        <option value="ascending" @selected($inventory['filters']['shelf_stock'] === 'ascending')>Habis</option>
-                                        <option value="descending" @selected($inventory['filters']['shelf_stock'] === 'descending')>Aman</option>
+                                        <option value="all" @selected($inventory['filters']['shelf_stock'] === 'all')>Semua
+                                        </option>
+                                        <option value="ascending"
+                                            @selected($inventory['filters']['shelf_stock'] === 'ascending')>Habis</option>
+                                        <option value="descending"
+                                            @selected($inventory['filters']['shelf_stock'] === 'descending')>Aman</option>
                                     </select>
                                 </div>
                             </th>
@@ -41,9 +61,12 @@
                                 <div class="inventory__column-filter">
                                     <span>DURASI DI MESIN</span>
                                     <select aria-label="Urutkan durasi di mesin" data-shelf-duration-sort>
-                                        <option value="all" @selected($inventory['filters']['shelf_duration'] === 'all')>Semua</option>
-                                        <option value="newest" @selected($inventory['filters']['shelf_duration'] === 'newest')>Terbaru</option>
-                                        <option value="oldest" @selected($inventory['filters']['shelf_duration'] === 'oldest')>Terlama</option>
+                                        <option value="all" @selected($inventory['filters']['shelf_duration'] === 'all')>Semua
+                                        </option>
+                                        <option value="newest"
+                                            @selected($inventory['filters']['shelf_duration'] === 'newest')>Terbaru</option>
+                                        <option value="oldest"
+                                            @selected($inventory['filters']['shelf_duration'] === 'oldest')>Terlama</option>
                                     </select>
                                 </div>
                             </th>
@@ -53,13 +76,11 @@
                     </thead>
                     <tbody>
                         @forelse ($inventory['shelfLifeRows'] as $row)
-                            <tr
-                                data-pagination-row
+                            <tr data-pagination-row data-slot-code="{{ $row['slot'] ?? '' }}"
                                 data-stock-status="{{ $row['stock_status']->value }}"
                                 data-stock-quantity="{{ $row['stock'] }}"
-                                data-duration-timestamp="{{ $row['duration_timestamp'] ?? '' }}"
-                            >
-                                <td>{{ $row['product'] }}</td>
+                                data-duration-timestamp="{{ $row['duration_timestamp'] ?? '' }}">
+                                <td>{{ $row['product'] }}{{ !empty($row['slot']) ? ' ('.$row['slot'].')' : '' }}</td>
                                 <td>{{ $row['temperature'] ?? '61°C' }}</td>
                                 <td>
                                     <x-progress-bar :percentage="$row['stock_percent']" :status="$row['stock_status']->value"
@@ -69,8 +90,7 @@
                                 <td>{{ $row['remaining'] ?? '—' }}</td>
                                 <td>
                                     @if ($row['status'] !== null)
-                                        <x-lencana-status :label="$row['status']['label']"
-                                            :status="$row['status']['value']" />
+                                        <x-lencana-status :label="$row['status']['label']" :status="$row['status']['value']" />
                                     @else
                                         —
                                     @endif
@@ -145,7 +165,9 @@
 
         <div class="inventory__slot-grid" data-slot-grid-wrapper>
             @forelse ($inventory['slots'] as $slot)
-                <article class="slot-card" data-slot-card data-slot-code="{{ $slot['slot'] }}" data-slot-status="{{ $slot['status']->value }}" data-slot-stock-quantity="{{ $slot['stock'] }}" aria-label="Slot {{ $slot['slot'] }}: {{ $slot['product'] }}" @if ($inventory['filters']['slot_status'] !== 'all' && $inventory['filters']['slot_status'] !== $slot['status']->value) hidden @endif>
+                <article class="slot-card" data-slot-card data-slot-code="{{ $slot['slot'] }}"
+                    data-slot-status="{{ $slot['status']->value }}" data-slot-stock-quantity="{{ $slot['stock'] }}"
+                    aria-label="Slot {{ $slot['slot'] }}: {{ $slot['product'] }}" @if ($inventory['filters']['slot_status'] !== 'all' && $inventory['filters']['slot_status'] !== $slot['status']->value) hidden @endif>
                     <div class="slot-card__top">
                         <span class="slot-card__slot">
                             {{ $slot['slot'] }}
@@ -158,8 +180,7 @@
 
                     <p class="slot-card__product">{{ $slot['product'] }}</p>
 
-                    <x-progress-bar :percentage="$slot['stock_percent']" :status="$slot['status']->value"
-                        :label="$slot['stock'] . '/' . $slot['capacity']" />
+                    <x-progress-bar :percentage="$slot['stock_percent']" :status="$slot['status']->value" :label="$slot['stock'] . '/' . $slot['capacity']" />
 
                     <div class="slot-card__meta">
                         <span>Terakhir refill</span>
@@ -170,8 +191,7 @@
 
                     <button class="slot-card__edit" type="button" data-open-slot="{{ $slot['slot'] }}"
                         data-slot-product="{{ $slot['product'] }}" data-slot-stock="{{ $slot['stock'] }}"
-                        data-slot-price="{{ $slot['price'] }}"
-                        data-slot-capacity="{{ $slot['capacity'] ?: 10 }}"
+                        data-slot-price="{{ $slot['price'] }}" data-slot-capacity="{{ $slot['capacity'] ?: 10 }}"
                         data-restock-url="{{ route('inventory.slots.restock', ['slot' => $slot['slot']]) }}"
                         aria-haspopup="dialog">
                         Edit
@@ -210,12 +230,9 @@
                         <td>{{ $log['date'] }}</td>
                         <td>{{ $log['slot'] }}</td>
                         <td>{{ $log['product'] }}</td>
-                        <td style="color:var(--safe); font-weight:600;"
-                            @if ($log['discarded_quantity'] !== null)
-                                data-discarded-quantity="{{ $log['discarded_quantity'] }}"
-                                title="Produk terbuang: {{ $log['discarded_quantity'] }}"
-                            @endif
-                        >
+                        <td class="restock__qty-added" @if ($log['discarded_quantity'] !== null)
+                            data-discarded-quantity="{{ $log['discarded_quantity'] }}"
+                        title="Produk terbuang: {{ $log['discarded_quantity'] }}" @endif>
                             {{ str_starts_with((string) $log['quantity'], '+') ? $log['quantity'] : '+' . $log['quantity'] }}
                         </td>
                     </tr>
@@ -275,8 +292,7 @@
         </div>
     </dialog>
 
-    <dialog class="dialog dialog--confirm" data-restock-confirm-dialog
-        aria-labelledby="restock-confirm-title">
+    <dialog class="dialog dialog--confirm" data-restock-confirm-dialog aria-labelledby="restock-confirm-title">
         <div class="dialog__content">
             <header class="dialog__header">
                 <h3 class="dialog__title" id="restock-confirm-title">Konfirmasi Restok</h3>
@@ -286,10 +302,8 @@
                 @csrf
                 <p>Anda akan melakukan restok.</p>
                 <div class="dialog__row dialog__actions">
-                    <button class="button dialog__cancel" type="button"
-                        data-close-restock-confirm>Batal</button>
-                    <button class="dialog__edit button button--primary" type="submit"
-                        data-restock-submit>Restok</button>
+                    <button class="button dialog__cancel" type="button" data-close-restock-confirm>Batal</button>
+                    <button class="dialog__edit button button--primary" type="submit" data-restock-submit>Restok</button>
                 </div>
             </form>
         </div>
