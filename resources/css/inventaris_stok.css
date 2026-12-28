@@ -363,6 +363,49 @@
     padding: 15px 16px;
 }
 
+.restock__table td:last-child,
+.restock__qty-added {
+    color: #047857 !important;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    opacity: 1 !important;
+}
+
+.inventory__fallback-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 16px;
+    border: 2px solid var(--warning-border);
+    border-radius: var(--radius-sm);
+    padding: 10px 14px;
+    background: var(--warning-light);
+    color: var(--warning-text);
+    font-size: var(--font-size-xs);
+    font-weight: 600;
+}
+
+.inventory__fallback-banner--error {
+    border-color: var(--critical);
+    background: var(--critical-light);
+    color: var(--critical);
+}
+
+.inventory__fallback-banner button {
+    display: grid;
+    width: 26px;
+    height: 26px;
+    flex: 0 0 26px;
+    place-items: center;
+    border: 0;
+    border-radius: 6px;
+    background: rgb(0 0 0 / 8%);
+    color: inherit;
+    font-size: 16px;
+    line-height: 1;
+}
+
 .pagination {
     display: flex;
     justify-content: flex-end;

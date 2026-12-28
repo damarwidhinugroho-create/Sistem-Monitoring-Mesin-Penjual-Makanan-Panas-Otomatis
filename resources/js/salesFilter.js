@@ -54,7 +54,20 @@ if (root) {
         });
     }
 
+    const transactionSection = document.querySelector('.sales__transactions');
     const transactionTableBody = document.querySelector('.sales__transaction-table tbody');
+    const transactionPageSize = Math.max(1, Number(transactionSection?.dataset.pageSize) || 6);
+    const transactionPagination = transactionSection
+        ? paginateList({
+            items: Array.from(transactionSection.querySelectorAll('[data-pagination-row]')),
+            controls: transactionSection.querySelector('[data-pagination-controls]'),
+            count: transactionSection.querySelector('[data-pagination-count]'),
+            pagination: transactionSection.querySelector('[data-pagination-nav]'),
+            viewAllButton: transactionSection.querySelector('[data-pagination-view-all]'),
+            itemLabel: transactionSection.dataset.itemLabel ?? 'transaksi',
+            pageSize: transactionPageSize,
+        })
+        : null;
     const chartCanvas = document.querySelector('[data-sales-chart]');
     const chartEmpty = document.querySelector('[data-sales-chart-empty]');
 
@@ -166,20 +179,47 @@ if (root) {
         }
 
         if (hasChartData && chartCanvas) {
-            const chart = Chart.getChart(chartCanvas);
+            const chart = window.operatorCharts?.get(chartCanvas) ?? Chart.getChart(chartCanvas);
 
             if (chart) {
-                const maxValue = chartData.values.reduce(
-                    (maximum, value) => Math.max(maximum, Number(value) || 0),
-                    0,
-                );
+                const safeLabels = Array.isArray(chartData.labels) ? [...chartData.labels] : [];
+                const safeValues = Array.isArray(chartData.values)
+                    ? chartData.values.map((value) => Number(value) || 0)
+                    : [];
+                const maxValue = safeValues.reduce((maximum, value) => Math.max(maximum, value), 0);
 
-                chartCanvas.dataset.chartLabels = JSON.stringify(chartData.labels);
-                chartCanvas.dataset.chartValues = JSON.stringify(chartData.values);
-                chart.data.labels = [...chartData.labels];
-                chart.data.datasets[0].data = [...chartData.values];
-                chart.options.scales.y.ticks.stepSize = maxValue <= 1 ? 1 : undefined;
-                chart.update();
+                chartCanvas.dataset.chartLabels = JSON.stringify(safeLabels);
+                chartCanvas.dataset.chartValues = JSON.stringify(safeValues);
+
+                try {
+                    chart.stop();
+                    chart.setActiveElements?.([]);
+                    chart.tooltip?.setActiveElements?.([], { x: 0, y: 0 });
+                    chart.data.labels = safeLabels;
+                    chart.data.datasets[0].data = safeValues;
+                    chart.options.animation = false;
+                    if (chart.options?.hover) {
+                        chart.options.hover.animationDuration = 0;
+                    }
+                    if (chart.options?.plugins?.tooltip) {
+                        chart.options.plugins.tooltip.enabled = true;
+                        chart.options.plugins.tooltip.animation = false;
+                        chart.options.plugins.tooltip.intersect = true;
+                        chart.options.plugins.tooltip.mode = 'nearest';
+                    }
+                    if (chart.options?.scales?.x) {
+                        chart.options.scales.x.type = 'category';
+                    }
+                    if (chart.options?.scales?.y) {
+                        chart.options.scales.y.suggestedMax = maxValue > 0 ? undefined : 1;
+                        if (chart.options.scales.y.ticks) {
+                            chart.options.scales.y.ticks.stepSize = maxValue <= 1 ? 1 : undefined;
+                        }
+                    }
+                    chart.update('none');
+                } catch (error) {
+                    console.error('Gagal memperbarui grafik penjualan.', error);
+                }
             }
         }
 
@@ -218,15 +258,20 @@ if (root) {
 
             if (transactions.length === 0) {
                 renderEmpty(transactionTableBody, 4, 'Data tidak ada/belum tersedia.');
+                transactionPagination?.setItems([]);
             } else {
-                transactions.forEach((transaction) => {
-                    transactionTableBody.append(makeRow([
+                const transactionRows = transactions.map((transaction) => {
+                    const row = makeRow([
                         transaction.time ?? '-',
                         transaction.product ?? '-',
                         transaction.unit_price ?? '-',
                         transaction.amount ?? '-',
-                    ], true, transaction.is_simulated === true));
+                    ], true, transaction.is_simulated === true);
+                    row.dataset.paginationRow = '';
+                    transactionTableBody.append(row);
+                    return row;
                 });
+                transactionPagination?.setItems(transactionRows);
             }
         }
 

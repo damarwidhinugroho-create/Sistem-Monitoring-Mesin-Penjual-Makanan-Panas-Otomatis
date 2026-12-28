@@ -8,6 +8,7 @@ use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use RuntimeException;
 use UnexpectedValueException;
 
@@ -107,35 +108,99 @@ class ApiController extends Controller
 
         try {
             return Cache::flexible($cacheKey, [self::CACHE_FRESH_SECONDS, self::CACHE_STALE_SECONDS], function () use ($apiUrl, $staleCacheKey): array {
-                $payload = Http::acceptJson()
+                $response = Http::acceptJson()
                     ->timeout(self::API_TIMEOUT_SECONDS)
-                    ->get($apiUrl)
-                    ->throw()
-                    ->json();
+                    ->get($apiUrl);
 
-                if (! is_array($payload) || ! is_array($payload['data'] ?? null)) {
-                    throw new UnexpectedValueException('Respons API inventory harus memiliki properti data berbentuk array.');
+                Log::info('Inventory API response', [
+                    'host' => parse_url($apiUrl, PHP_URL_HOST),
+                    'path' => parse_url($apiUrl, PHP_URL_PATH),
+                    'status' => $response->status(),
+                ]);
+
+                $payload = $response->throw()->json();
+                $rows = $this->extractInventoryRows($payload);
+
+        if ($rows !== []) {
+                    Cache::put($staleCacheKey, $rows, now()->addHours(self::STALE_FALLBACK_HOURS));
+                    Cache::put($staleCacheKey.'.synced_at', now('Asia/Jakarta')->format('d/m/Y H:i').' WIB', now()->addHours(self::STALE_FALLBACK_HOURS));
+
+                    return $rows;
                 }
 
-                foreach ($payload['data'] as $row) {
-                    if (! is_array($row)) {
-                        throw new UnexpectedValueException('Setiap item inventory dari API harus berbentuk object JSON.');
-                    }
+                $lastKnownRows = Cache::get($staleCacheKey);
+                if (is_array($lastKnownRows) && $lastKnownRows !== []) {
+                    Log::warning('Inventory API returned empty data; using last-known-good cache', [
+                        'machine_id' => self::MACHINE_ID,
+                        'cached_count' => count($lastKnownRows),
+                    ]);
+
+                    return $lastKnownRows;
                 }
 
-                Cache::put($staleCacheKey, $payload['data'], now()->addHours(self::STALE_FALLBACK_HOURS));
-
-                return $payload['data'];
+                return [];
             });
         } catch (ConnectionException|RequestException|RuntimeException|UnexpectedValueException $exception) {
             $lastKnownRows = Cache::get($staleCacheKey);
 
-            if (is_array($lastKnownRows)) {
+            if (is_array($lastKnownRows) && $lastKnownRows !== []) {
+                Log::warning('Inventory API error; using last-known-good cache', [
+                    'machine_id' => self::MACHINE_ID,
+                    'host' => parse_url($apiUrl, PHP_URL_HOST),
+                    'path' => parse_url($apiUrl, PHP_URL_PATH),
+                    'cached_count' => count($lastKnownRows),
+                    'reason' => $exception->getMessage(),
+                ]);
+
                 return $lastKnownRows;
             }
 
+            Log::error('Inventory API error without cache fallback', [
+                'machine_id' => self::MACHINE_ID,
+                'host' => parse_url($apiUrl, PHP_URL_HOST),
+                'path' => parse_url($apiUrl, PHP_URL_PATH),
+                'reason' => $exception->getMessage(),
+            ]);
+
             throw $exception;
         }
+    }
+
+    /**
+     * @return array<int, array<string, mixed>>
+     */
+    private function extractInventoryRows(mixed $payload): array
+    {
+        if (! is_array($payload)) {
+            throw new UnexpectedValueException('Respons API inventory harus berbentuk JSON object atau array.');
+        }
+
+        $candidates = [
+            data_get($payload, 'data.inventory'),
+            data_get($payload, 'data.slots'),
+            data_get($payload, 'data.items'),
+            data_get($payload, 'inventory'),
+            data_get($payload, 'slots'),
+            data_get($payload, 'items'),
+            data_get($payload, 'data'),
+            $payload,
+        ];
+
+        foreach ($candidates as $candidate) {
+            if (! is_array($candidate) || ! array_is_list($candidate)) {
+                continue;
+            }
+
+            foreach ($candidate as $row) {
+                if (! is_array($row)) {
+                    throw new UnexpectedValueException('Setiap item inventory dari API harus berbentuk object JSON.');
+                }
+            }
+
+            return $candidate;
+        }
+
+        throw new UnexpectedValueException('Respons API inventory tidak memuat daftar slot/produk berbentuk array.');
     }
 
     private function inventoryApiUrl(): string
@@ -219,10 +284,10 @@ class ApiController extends Controller
     private function normalizeInventory(array $rows): array
     {
         return collect($rows)
-            ->filter(fn (array $row): bool => $this->isMachineOnline($row))
+            ->filter(fn (array $row): bool => $this->belongsToMachine($row))
             ->map(fn (array $row): array => array_merge($row, [
                 'slot_code' => $row['slot']['slot_code'] ?? $row['slot_code'] ?? null,
-                'maximum_stock' => $row['slot']['capacity'] ?? $row['maximum_stock'] ?? 0,
+                'maximum_stock' => $row['slot']['capacity'] ?? $row['maximum_stock'] ?? $row['capacity'] ?? 0,
                 'quantity' => $row['available_qty'] ?? $row['current_qty'] ?? $row['quantity'] ?? 0,
                 'minimum_stock' => $row['minimum_stock'] ?? 0,
             ]))

@@ -203,10 +203,28 @@ function handlePageShow() {
 
     loadingScreen.hidden = true;
     loadingScreen.setAttribute('aria-hidden', 'true');
+    loadingScreen.style.opacity = '';
     pageContent.removeAttribute('aria-busy');
     document.documentElement.classList.remove('page-scroll-locked');
+    const layoutGate = document.querySelector('[data-page-enter-gate]');
+    if (layoutGate) {
+        layoutGate.removeAttribute('data-page-enter-gate');
+        layoutGate.classList.remove('is-releasing');
+    }
     window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
 }
 
 window.addEventListener('pageshow', handlePageShow);
+window.addEventListener('load', handlePageShow);
+window.addEventListener('pagehide', handlePageShow);
+document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) {
+        handlePageShow();
+    }
+});
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', handlePageShow, { once: true });
+} else {
+    handlePageShow();
+}
 

@@ -17,6 +17,9 @@ export function paginateList({
         items.forEach((item) => {
             item.hidden = true;
         });
+        visibleItems.forEach((item) => {
+            item.hidden = true;
+        });
 
         if (!hasControls) {
             visibleItems.forEach((item) => {

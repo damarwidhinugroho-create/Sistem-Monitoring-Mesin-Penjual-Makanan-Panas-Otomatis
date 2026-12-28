@@ -47,6 +47,7 @@
         <h2 class="section-heading">Tren Omzet Penjualan</h2>
         @if (data_get($sales, 'chart.values') !== [])
             <canvas
+                id="sales-revenue-chart"
                 class="chart-card__canvas sales__chart-canvas"
                 data-sales-chart
                 data-chart-type="bar"
@@ -58,6 +59,7 @@
             <p class="sales__empty-state" role="status" data-sales-chart-empty hidden>Data tidak ada/belum tersedia.</p>
         @else
             <canvas
+                id="sales-revenue-chart"
                 class="chart-card__canvas sales__chart-canvas"
                 data-sales-chart
                 data-chart-type="bar"

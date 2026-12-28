@@ -172,6 +172,8 @@ document.querySelectorAll('canvas[data-chart-type]').forEach((canvas) => {
     });
 
     charts.set(canvas.id, chart);
+    window.operatorCharts = window.operatorCharts ?? new WeakMap();
+    window.operatorCharts.set(canvas, chart);
     if ('ResizeObserver' in window) {
         let lastWidth = 0;
         let lastHeight = 0;
@@ -408,12 +410,25 @@ document.querySelectorAll('[data-dashboard-chart-period]').forEach((select) => {
         const nextMaxValue = safeValues.reduce((maximum, value) => Math.max(maximum, value), 0);
 
         try {
+            chart.stop();
+            chart.setActiveElements?.([]);
+            chart.tooltip?.setActiveElements?.([], { x: 0, y: 0 });
             chart.data.labels = safeLabels;
             chart.data.datasets[0].data = safeValues;
             chart.data.datasets[0].backgroundColor = getBarBackground(
                 safeValues,
                 canvas.dataset.chartHighlightLatest === 'true',
             );
+            chart.options.animation = false;
+            if (chart.options?.hover) {
+                chart.options.hover.animationDuration = 0;
+            }
+            if (chart.options?.plugins?.tooltip) {
+                chart.options.plugins.tooltip.enabled = true;
+                chart.options.plugins.tooltip.animation = false;
+                chart.options.plugins.tooltip.intersect = true;
+                chart.options.plugins.tooltip.mode = 'nearest';
+            }
 
             if (chart.options?.scales?.x) {
                 chart.options.scales.x.type = 'category';
@@ -425,7 +440,7 @@ document.querySelectorAll('[data-dashboard-chart-period]').forEach((select) => {
                 }
             }
 
-            chart.update(reduceMotion ? 'none' : undefined);
+            chart.update('none');
         } catch (error) {
             console.error('Gagal memperbarui grafik pendapatan.', error);
         }

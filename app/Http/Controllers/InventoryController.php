@@ -93,6 +93,7 @@ class InventoryController extends Controller
             }
 
             return [
+                'slot' => $slot['slot'],
                 'product' => $slot['product'],
                 'temperature' => '61°C',
                 'stock' => $slot['stock'],
@@ -147,6 +148,8 @@ class InventoryController extends Controller
 
         return response()->view('pages.inventory_stok', [
             'machineStatus' => $machineData['machineStatus'],
+            'inventoryState' => $machineData['inventoryState'] ?? ($machineData['machineStatus']->value === 'offline' ? 'offline' : 'ok'),
+            'inventoryError' => $machineData['inventoryError'] ?? null,
             'inventory' => [
                 'summary' => [
                     [
@@ -337,6 +340,26 @@ class InventoryController extends Controller
         };
 
         if ($stockDirection === 0 && $durationDirection === 0) {
+            usort($rows, function (array $left, array $right): int {
+                $leftSlot = strtoupper(trim((string) ($left['slot'] ?? '')));
+                $rightSlot = strtoupper(trim((string) ($right['slot'] ?? '')));
+
+                preg_match('/^([A-Z]+)(\d+)$/', $leftSlot, $leftParts);
+                preg_match('/^([A-Z]+)(\d+)$/', $rightSlot, $rightParts);
+
+                if ($leftParts !== [] && $rightParts !== []) {
+                    $prefixOrder = strcmp($leftParts[1], $rightParts[1]);
+                    if ($prefixOrder !== 0) {
+                        return $prefixOrder;
+                    }
+
+                    return ((int) $leftParts[2] <=> (int) $rightParts[2])
+                        ?: strnatcasecmp($leftSlot, $rightSlot);
+                }
+
+                return strnatcasecmp($leftSlot, $rightSlot);
+            });
+
             return;
         }
 
