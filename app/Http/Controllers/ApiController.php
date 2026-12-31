@@ -14,7 +14,7 @@ use UnexpectedValueException;
 
 class ApiController extends Controller
 {
-    public const MACHINE_ID = 3;
+    public const MACHINE_ID = 6;
 
     private const API_TIMEOUT_SECONDS = 10;
 
@@ -264,7 +264,7 @@ class ApiController extends Controller
             if (! is_string($name) || trim($name) === ''
                 || ! is_string($location) || trim($location) === ''
                 || ! is_string($status) || trim($status) === '') {
-                throw new UnexpectedValueException('Data mesin ID 3 harus memiliki name, location, dan status.');
+                throw new UnexpectedValueException('Data mesin ID 6 harus memiliki name, location, dan status.');
             }
 
             return [
@@ -278,7 +278,7 @@ class ApiController extends Controller
             ];
         }
 
-        throw new UnexpectedValueException('Data mesin ID 3 tidak ditemukan pada respons API machines.');
+        throw new UnexpectedValueException('Data mesin ID 6 tidak ditemukan pada respons API machines.');
     }
 
     private function normalizeInventory(array $rows): array

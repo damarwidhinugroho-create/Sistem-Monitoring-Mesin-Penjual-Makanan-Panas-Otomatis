@@ -175,6 +175,9 @@ document.addEventListener('click', (event) => {
 
 document.addEventListener('scroll', (event) => {
     document.querySelectorAll('.custom-select').forEach((wrapper) => {
+        if (event.target instanceof Node && wrapper.contains(event.target)) {
+            return;
+        }
         const listbox = wrapper.querySelector('[role="listbox"]');
         if (listbox && !listbox.hidden) closeSelect(wrapper, false, true);
     });
