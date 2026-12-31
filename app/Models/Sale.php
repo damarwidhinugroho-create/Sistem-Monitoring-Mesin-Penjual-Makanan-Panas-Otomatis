@@ -15,7 +15,7 @@ use UnexpectedValueException;
 
 class Sale extends Model
 {
-    private const MACHINE_ID = 3;
+    private const MACHINE_ID = 6;
 
     private const TOKEN_CACHE_KEY = 'vending.sales.token';
 
